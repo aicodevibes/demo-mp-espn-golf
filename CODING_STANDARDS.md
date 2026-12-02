@@ -16,7 +16,7 @@ Review guidelines for changes in this repository. Read during code review alongs
 ## ESPN Proxy Contract
 
 - Every `/api/espn/*` route handler must share `proxyUtils` parameter validation (`400` on invalid input), `URL`/`URLSearchParams` construction, `AbortSignal.timeout`, bounded LRU `serverCache` with explicit staleness caps, and `executeWithForceCooldown` coalescing.
-- Do not introduce unvalidated query overrides or bypass fixed course-hole caching on `force=true` unless explicitly required by `docs/espnapi.md`.
+- Keep query parameters strictly validated and preserve fixed course-hole caching on `force=true`; add new query parameters only when specified in `docs/espnapi.md`.
 
 ## Test Seam Discipline
 

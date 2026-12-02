@@ -2,6 +2,12 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const internalEspnHelpersPatterns = [
+  "**/espn/eventHelpers",
+  "**/espn/eventHelpers.*",
+  "@/lib/espn/eventHelpers",
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -15,7 +21,7 @@ const eslintConfig = defineConfig([
         {
           patterns: [
             {
-              group: ["**/espn/eventHelpers", "**/espn/eventHelpers.*", "@/lib/espn/eventHelpers"],
+              group: internalEspnHelpersPatterns,
               message: "ADR-0002: Import from '@/lib/espn' (EspnTournamentAdapter) instead of internal eventHelpers.",
             },
           ],
@@ -23,14 +29,15 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // AGENTS.md: Prevent importing firebase-admin in client modules
+  // AGENTS.md: Prevent importing firebase-admin in client modules (while leaving SSR page.tsx/layout.tsx unrestricted)
   {
     files: [
       "src/components/**/*.{ts,tsx}",
       "src/context/**/*.{ts,tsx}",
       "src/hooks/**/*.{ts,tsx}",
-      "src/app/**/page.tsx",
-      "src/app/**/layout.tsx",
+      "src/lib/firebase/**/*.{ts,tsx}",
+      "src/app/**/*Client.tsx",
+      "src/app/**/error.tsx",
     ],
     rules: {
       "no-restricted-imports": [
@@ -44,7 +51,7 @@ const eslintConfig = defineConfig([
           ],
           patterns: [
             {
-              group: ["firebase-admin/*", "**/espn/eventHelpers", "**/espn/eventHelpers.*", "@/lib/espn/eventHelpers"],
+              group: ["firebase-admin/*", ...internalEspnHelpersPatterns],
               message: "Boundary violation: do not import firebase-admin or internal espn/eventHelpers in client modules.",
             },
           ],

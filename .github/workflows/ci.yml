@@ -31,7 +31,12 @@ jobs:
         run: npm ci
 
       - name: TypeScript & diff-aware ESLint check
-        run: npm run check
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            npx tsc --noEmit && node scripts/lint-changed.mjs --base "${{ github.event.before }}"
+          else
+            npm run check
+          fi
 
       - name: Unit & component tests
         run: npm test

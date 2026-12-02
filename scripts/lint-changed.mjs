@@ -4,6 +4,10 @@ import { pathToFileURL } from 'node:url';
 
 const LINTABLE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.mjs', '.cjs']);
 
+export function toPosixPath(filePath) {
+  return filePath.replace(/\\/g, '/');
+}
+
 /**
  * Parses unified diff output (`git diff -U0`) into a map of repo-relative
  * POSIX file paths to arrays of 1-based inclusive `[start, end]` changed line ranges.
@@ -21,8 +25,8 @@ export function parseUnifiedDiffHunks(diffText) {
       if (target === '/dev/null') {
         currentFile = null;
       } else {
-        const normalized = target.startsWith('b/') ? target.slice(2) : target;
-        currentFile = normalized.replace(/\\/g, '/');
+        const normalized = toPosixPath(target.startsWith('b/') ? target.slice(2) : target);
+        currentFile = normalized;
         if (!rangesByFile.has(currentFile)) {
           rangesByFile.set(currentFile, []);
         }
@@ -56,50 +60,51 @@ export function isLineInChangedRanges(line, endLine, ranges) {
 }
 
 function isLintableSourceFile(relPath) {
-  const norm = relPath.replace(/\\/g, '/');
+  const norm = toPosixPath(relPath);
   if (!norm.startsWith('src/') && !norm.startsWith('scripts/')) return false;
   return LINTABLE_EXTENSIONS.has(path.posix.extname(norm));
 }
 
-function runGit(args) {
+function runGit(args, cwd) {
   return execFileSync('git', args, {
+    cwd,
     encoding: 'utf8',
     maxBuffer: 20 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trimEnd();
 }
 
-function tryGit(args) {
+function tryGit(args, cwd) {
   try {
-    return runGit(args);
+    return runGit(args, cwd);
   } catch {
     return '';
   }
 }
 
-function resolveDefaultBaseRef() {
+function resolveDefaultBaseRef(cwd) {
   for (const candidate of ['origin/main', 'main']) {
-    if (tryGit(['rev-parse', '--verify', candidate])) {
+    if (tryGit(['rev-parse', '--verify', candidate], cwd)) {
       return candidate;
     }
   }
   return 'HEAD';
 }
 
-function collectDiffChanges(diffArgs, newFilesSet, rangesByFile) {
-  const statusOut = tryGit([...diffArgs, '--name-status']);
+function collectDiffChanges(diffArgs, newFilesSet, rangesByFile, cwd) {
+  const statusOut = tryGit([...diffArgs, '--name-status'], cwd);
   for (const rawLine of statusOut.split(/\r?\n/)) {
     if (!rawLine.trim()) continue;
     const parts = rawLine.split('\t');
     const status = parts[0] || '';
-    const filePath = (parts[parts.length - 1] || '').replace(/\\/g, '/');
+    const filePath = toPosixPath(parts[parts.length - 1] || '');
     if (!isLintableSourceFile(filePath)) continue;
     if (status.startsWith('A')) {
       newFilesSet.add(filePath);
     }
   }
 
-  const patchText = tryGit([...diffArgs, '-U0']);
+  const patchText = tryGit([...diffArgs, '-U0'], cwd);
   const parsed = parseUnifiedDiffHunks(patchText);
   for (const [file, ranges] of parsed.entries()) {
     if (!isLintableSourceFile(file)) continue;
@@ -124,27 +129,79 @@ function parseCliArgs(argv) {
   return { staged, baseRef };
 }
 
+function lintFiles(eslintBin, repoRoot, files, staged) {
+  if (files.length === 0) return [];
+
+  if (!staged) {
+    const eslintRes = spawnSync(
+      process.execPath,
+      [eslintBin, '--format', 'json', '--', ...files],
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+    );
+    if (eslintRes.error) {
+      throw eslintRes.error;
+    }
+    return JSON.parse(eslintRes.stdout || '[]');
+  }
+
+  // For --staged, lint the exact staged index blob when a file also has unstaged edits.
+  const unstagedOut = tryGit(['diff', '--name-only', '--', ...files], repoRoot);
+  const partiallyStaged = new Set(
+    unstagedOut
+      .split(/\r?\n/)
+      .map((line) => toPosixPath(line.trim()))
+      .filter(Boolean)
+  );
+
+  const cleanStagedFiles = files.filter((f) => !partiallyStaged.has(f));
+  const results = [];
+
+  if (cleanStagedFiles.length > 0) {
+    const eslintRes = spawnSync(
+      process.execPath,
+      [eslintBin, '--format', 'json', '--', ...cleanStagedFiles],
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+    );
+    if (eslintRes.error) throw eslintRes.error;
+    results.push(...JSON.parse(eslintRes.stdout || '[]'));
+  }
+
+  for (const file of partiallyStaged) {
+    const stagedContent = tryGit(['show', `:${file}`], repoRoot);
+    const eslintRes = spawnSync(
+      process.execPath,
+      [eslintBin, '--format', 'json', '--stdin', '--stdin-filename', path.resolve(repoRoot, file)],
+      { cwd: repoRoot, input: stagedContent, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+    );
+    if (eslintRes.error) throw eslintRes.error;
+    results.push(...JSON.parse(eslintRes.stdout || '[]'));
+  }
+
+  return results;
+}
+
 export function runLintChanged(argv = process.argv.slice(2)) {
   const { staged, baseRef } = parseCliArgs(argv);
+  const repoRoot = runGit(['rev-parse', '--show-toplevel'], process.cwd());
   const newFiles = new Set();
   const rangesByFile = new Map();
 
   if (staged) {
-    collectDiffChanges(['diff', '--cached', '--diff-filter=ACMR'], newFiles, rangesByFile);
+    collectDiffChanges(['diff', '--cached', '--diff-filter=ACMR'], newFiles, rangesByFile, repoRoot);
   } else {
-    const resolvedBase = baseRef || resolveDefaultBaseRef();
-    const mergeBase = tryGit(['merge-base', resolvedBase, 'HEAD']);
-    const headSha = tryGit(['rev-parse', 'HEAD']);
+    const resolvedBase = baseRef || resolveDefaultBaseRef(repoRoot);
+    const mergeBase = tryGit(['merge-base', resolvedBase, 'HEAD'], repoRoot);
+    const headSha = tryGit(['rev-parse', 'HEAD'], repoRoot);
 
     if (mergeBase && headSha && mergeBase !== headSha) {
-      collectDiffChanges(['diff', `${mergeBase}...HEAD`, '--diff-filter=ACMR'], newFiles, rangesByFile);
+      collectDiffChanges(['diff', `${mergeBase}...HEAD`, '--diff-filter=ACMR'], newFiles, rangesByFile, repoRoot);
     }
 
-    collectDiffChanges(['diff', 'HEAD', '--diff-filter=ACMR'], newFiles, rangesByFile);
+    collectDiffChanges(['diff', 'HEAD', '--diff-filter=ACMR'], newFiles, rangesByFile, repoRoot);
 
-    const untracked = tryGit(['ls-files', '--others', '--exclude-standard', '--', 'src/', 'scripts/']);
+    const untracked = tryGit(['ls-files', '--others', '--exclude-standard', '--', 'src/', 'scripts/'], repoRoot);
     for (const line of untracked.split(/\r?\n/)) {
-      const file = line.trim().replace(/\\/g, '/');
+      const file = toPosixPath(line.trim());
       if (file && isLintableSourceFile(file)) {
         newFiles.add(file);
       }
@@ -153,39 +210,23 @@ export function runLintChanged(argv = process.argv.slice(2)) {
 
   const filesToLint = Array.from(new Set([...newFiles, ...rangesByFile.keys()]));
   if (filesToLint.length === 0) {
-    console.log('[lint-changed] No changed source files under src/ to lint.');
+    console.log('[lint-changed] No changed source files under src/ or scripts/ to lint.');
     return 0;
   }
 
-  const repoRoot = runGit(['rev-parse', '--show-toplevel']).replace(/\\/g, '/');
   const eslintBin = path.resolve(repoRoot, 'node_modules/eslint/bin/eslint.js');
-
-  const eslintRes = spawnSync(
-    process.execPath,
-    [eslintBin, '--format', 'json', '--', ...filesToLint],
-    { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
-  );
-
-  if (eslintRes.error) {
-    console.error('[lint-changed] Failed to execute eslint:', eslintRes.error.message);
-    return 1;
-  }
-
   let results;
   try {
-    results = JSON.parse(eslintRes.stdout || '[]');
-  } catch {
-    console.error('[lint-changed] Failed to parse ESLint JSON output.');
-    if (eslintRes.stderr) console.error(eslintRes.stderr);
+    results = lintFiles(eslintBin, repoRoot, filesToLint, staged);
+  } catch (err) {
+    console.error('[lint-changed] Failed to execute or parse eslint:', err instanceof Error ? err.message : String(err));
     return 1;
   }
 
   const violations = [];
 
   for (const fileResult of results) {
-    const relPath = path.posix
-      .relative(repoRoot, fileResult.filePath.replace(/\\/g, '/'))
-      .replace(/\\/g, '/');
+    const relPath = toPosixPath(path.relative(repoRoot, fileResult.filePath));
     const isNewFile = newFiles.has(relPath);
     const changedRanges = rangesByFile.get(relPath) || [];
 
