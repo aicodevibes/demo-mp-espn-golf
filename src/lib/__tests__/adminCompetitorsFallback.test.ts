@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveEventCompetitorsWithFallback } from '../espn/eventHelpers';
+import { resolveEventCompetitorsWithFallback } from '@/lib/espn';
 
 describe('resolveEventCompetitorsWithFallback', () => {
   it('returns event competitors when ESPN leaderboard provides them', () => {

@@ -22,6 +22,8 @@ Capture the diff command once: `git diff <fixed-point>...HEAD` (three-dot, so th
 
 Before going further, confirm the fixed point resolves (`git rev-parse <fixed-point>`) and the diff is non-empty. A bad ref or empty diff should fail here — not inside two parallel sub-agents.
 
+If spawning read-only reviewer subagents that lack a shell tool, materialize `review-commits.txt`, `review-diff-prod.patch`, `review-diff-tests.patch`, and (when applicable) `review-issues.txt` into a scratch directory *before* spawning both subagents, and pass those file paths as context pointers instead of shell commands.
+
 ### 2. Identify the spec source
 
 Look for the originating spec, in this order:
@@ -33,7 +35,7 @@ Look for the originating spec, in this order:
 
 ### 3. Identify the standards sources
 
-Anything in the repo that documents how code should be written, such as `CODING_STANDARDS.md` or `CONTRIBUTING.md`.
+Anything in the repo that documents how code should be written, such as `CODING_STANDARDS.md`, `AGENTS.md`, `CONTEXT.md`, `docs/adr/`, or `CONTRIBUTING.md`. Read `CODING_STANDARDS.md` first when present.
 
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below — a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 

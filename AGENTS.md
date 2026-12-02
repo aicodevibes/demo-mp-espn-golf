@@ -23,10 +23,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ---
 
-## 🧪 3. QUALITY GATES & CONTEXT
-* **Pre-Commit Check:** Run `npm run check` (TypeScript + Lint) before any PR.
+## 🧪 3. QUALITY GATES & CONTEXT POINTERS
+* **Checks & Rules Tests:** Run `npm run check` (TypeScript + diff-aware ESLint) and `npm run test:rules` (Firestore Emulator) — see `package.json`.
 * **TDD Loop:** Write a failing test first (Red), implement code to pass (Green), then refactor.
-* **Domain Vocabulary:** Refer to `CONTEXT.md` for project-specific terms and definitions before writing feature code.
+* **Context Pointers (read when triggered):**
+  * **Domain vocabulary & seam map** (before writing feature code, specs, or tickets): `CONTEXT.md`, `docs/agents/domain.md`, `docs/adr/`
+  * **Coding standards** (during `/code-review` or when changing config, auth, or ESPN proxies): `CODING_STANDARDS.md`
+  * **GitHub issues & triage** (when filing, reading, or linking issues/PRs): `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`
+  * **ESPN API contract** (when editing `/api/espn/*` routes or ESPN parsing): `docs/espnapi.md`
+  * **Windows worktree setup** (when running tests in an isolated git worktree): `scripts/link-worktree.ps1`
 
 ---
 

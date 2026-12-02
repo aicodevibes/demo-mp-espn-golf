@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+npx tsc --noEmit
+node scripts/lint-changed.mjs --staged

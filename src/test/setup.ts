@@ -5,7 +5,7 @@ process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET = 'mock-storage-bucket';
 process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID = 'mock-sender-id';
 process.env.NEXT_PUBLIC_FIREBASE_APP_ID = 'mock-app-id';
 
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
 export {};
 
