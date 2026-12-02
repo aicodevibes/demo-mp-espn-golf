@@ -49,3 +49,14 @@ If the concept you need isn't in the glossary yet, that's a signal — either yo
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (event-sourced orders) — but worth reopening because…_
+
+## Architecture Seam Map
+
+Primary public seams and their owning test suites (use this to spot shared-file contention before parallelizing tickets):
+
+| Seam | Entry Point | Owning Tests | Contention Note |
+| :--- | :--- | :--- | :--- |
+| **ESPN Proxy Routes** | `src/app/api/espn/{scoreboard,leaderboard,playersummary}/route.ts`, `proxyUtils.ts`, `serverCache.ts` | `src/app/api/espn/**/__tests__/` | Shared `proxyUtils.ts` & `serverCache.ts` |
+| **ESPN Tournament Adapter** | `src/lib/espn/adapter.ts` via `@/lib/espn` (ADR-0002) | `src/lib/espn/__tests__/` | Keep `eventHelpers.ts` internal |
+| **Domain Contexts & Polling** | `src/context/{Tournament,Contest,LiveSync,Event}Context.tsx`, `src/hooks/use{PlayerSummary,LeaderboardPolling}.ts` | `src/context/__tests__/`, `src/hooks/__tests__/` | **High contention**: sequence tickets touching `TournamentContext`/`EventContext` |
+| **Firestore Rules & Auth** | `firestore.rules`, `src/context/AuthContext.tsx`, `src/components/admin/AdminAuthGate.tsx` | `src/lib/firebase/__tests__/firestoreRules.test.ts` (`npm run test:rules`) | Rules edits require `firestore-rules-author` |

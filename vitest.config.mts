@@ -7,10 +7,12 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
+    setupFiles: ['./src/test/setup.ts'],
     testTimeout: 30000,
     pool: 'forks',
   },
   resolve: {
+    preserveSymlinks: true,
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
     },

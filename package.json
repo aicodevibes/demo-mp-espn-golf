@@ -7,8 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint src/",
-    "check": "tsc --noEmit",
-    "test": "vitest run"
+    "lint:changed": "node scripts/lint-changed.mjs",
+    "check": "tsc --noEmit && node scripts/lint-changed.mjs",
+    "test": "vitest run",
+    "test:rules": "npx firebase-tools emulators:exec --only firestore --project fir-demo-mp \"npx vitest run src/lib/firebase/__tests__/firestoreRules.test.ts\"",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "firebase": "^12.17.0",
