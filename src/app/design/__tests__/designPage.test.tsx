@@ -42,8 +42,13 @@ describe('/design page', () => {
     expect(screen.getByRole('heading', { name: /Secondary & Admin UI Patterns/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Design Audit Notes & Meeting Agenda/i })).toBeInTheDocument();
 
-    // Spot check token table & admin inventory table entries
+    // Spot check token table, primitives, audit resolution & admin inventory table entries
     expect(screen.getAllByText(/--color-tertiary/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('heading', { name: /Badge & ModalShell/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/Projected Cut Line/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/^Project Cut Line$/i)).not.toBeInTheDocument();
+    expect(screen.getByText('5 Audit Items Resolved')).toBeInTheDocument();
+    expect(screen.getAllByText('Resolved')).toHaveLength(5);
     expect(screen.getByRole('cell', { name: 'AdminCalendarSidebar' })).toBeInTheDocument();
   });
 
@@ -59,10 +64,15 @@ describe('/design page', () => {
     expect(suppressedBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByText('Suppressed Until Finalization').length).toBeGreaterThanOrEqual(1);
 
-    // 2. DayMoneyWinners toggle: 4-Round States -> Skeleton
+    // 2. DayMoneyWinners toggle: 4-Round States -> Empty Roster -> Skeleton
     const dayMoneyGroup = screen.getByRole('group', { name: 'DayMoneyWinners state' });
+    const emptyRosterBtn = within(dayMoneyGroup).getByRole('button', { name: 'Empty Roster' });
     const skeletonBtn = within(dayMoneyGroup).getByRole('button', { name: 'Skeleton' });
     expect(screen.getByText(/Day 1 Money/i)).toBeInTheDocument();
+
+    fireEvent.click(emptyRosterBtn);
+    expect(emptyRosterBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('No Participants Configured')).toBeInTheDocument();
 
     fireEvent.click(skeletonBtn);
     expect(skeletonBtn).toHaveAttribute('aria-pressed', 'true');

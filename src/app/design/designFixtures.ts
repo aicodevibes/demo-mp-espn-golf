@@ -42,8 +42,10 @@ export interface AuditNoteEntry {
   id: string;
   title: string;
   severity: 'High' | 'Medium' | 'Low';
+  status: 'Resolved' | 'Open';
   files: string;
   summary: string;
+  resolution: string;
 }
 
 export interface AdminComponentDoc {
@@ -264,41 +266,56 @@ export const AUDIT_NOTES: AuditNoteEntry[] = [
     id: 'dark-class-mismatch',
     title: 'Root <html className="dark"> Conflicts with Light Surface Tokens',
     severity: 'High',
-    files: 'src/app/layout.tsx, src/components/WagerSettlementLedger.tsx, src/app/page.tsx',
+    status: 'Resolved',
+    files: 'src/app/layout.tsx, src/app/globals.css, src/components/WagerSettlementLedger.tsx, src/app/page.tsx',
     summary:
       'layout.tsx permanently sets className="dark" and body bg-slate-950, while page shells override to light bg-surface (#f7f9fb). Any dark:* utility (such as dark:text-emerald-400 or dark:text-amber-200) triggers on white cards and reduces contrast.',
+    resolution:
+      'Removed className="dark" and dark body classes from layout.tsx (now bg-surface text-on-surface), declared color-scheme: light on :root in globals.css, and removed stray dark:* classes in page.tsx, Header.tsx, and WagerSettlementLedger.tsx.',
   },
   {
     id: 'headshot-fallback-theme',
     title: 'GolferHeadshot Initials Fallback Uses Dark Slate Palette',
     severity: 'Medium',
+    status: 'Resolved',
     files: 'src/components/GolferHeadshot.tsx',
     summary:
       'When headshot images fail or are absent, the initials circle renders bg-slate-800 border-slate-700 text-emerald-400 instead of matching the light surface-container-high / tertiary tokens.',
+    resolution:
+      'Updated GolferHeadshot wrapper and initials fallback to use light-surface tokens (bg-surface-container-high, border-outline-variant, text-tertiary).',
   },
   {
     id: 'scorecard-fallback-mismatch',
     title: 'ScorecardMatrix Fallback Score Colors Differ from Adapter & Legend',
     severity: 'Medium',
+    status: 'Resolved',
     files: 'src/components/ScorecardMatrix.tsx, src/lib/espn/adapter.ts',
     summary:
       'EspnTournamentAdapter assigns green to Birdies and red to Bogeys/Doubles matching the footer legend, but ScorecardMatrix.renderScoreBadge fallback (used when badgeClass is omitted) renders Birdies red and Bogeys blue.',
+    resolution:
+      'Aligned ScorecardMatrix.renderScoreBadge fallback colors with EspnTournamentAdapter and the scorecard legend (Birdie = green text-tertiary, Bogey = light red bg-error/10 text-error, Double+ = solid red bg-error text-on-error, Eagle = gold bg-amber-500).',
   },
   {
     id: 'no-ui-primitives',
     title: 'No Extracted Primitive UI Components (src/components/ui/)',
     severity: 'Medium',
-    files: 'src/components/*, src/components/admin/*',
+    status: 'Resolved',
+    files: 'src/components/ui/Badge.tsx, src/components/ui/ModalShell.tsx, src/components/ui/index.ts',
     summary:
       'Buttons, select inputs, search fields, badges, and modal wrappers are styled inline in each feature component, producing slight variations in padding, border opacity (/60 vs solid), and focus rings.',
+    resolution:
+      'Extracted shared Badge (neutral, success, warning, error) and ModalShell primitives in src/components/ui/, adopted across FullFieldLeaderboard, WagerSettlementLedger, and AdminBatchRosterModal.',
   },
   {
     id: 'copy-and-semantics',
     title: 'Minor Copy, Iconography & Button Semantics Polish',
     severity: 'Low',
-    files: 'src/components/FullFieldLeaderboard.tsx, src/components/admin/AdminBatchRosterModal.tsx, src/components/CompetitorRow.tsx',
+    status: 'Resolved',
+    files: 'src/components/FullFieldLeaderboard.tsx, src/components/admin/AdminBatchRosterModal.tsx, src/components/CompetitorRow.tsx, src/components/TrackedPlayerHeroGrid.tsx, src/components/WagerSettlementLedger.tsx',
     summary:
       'FullFieldLeaderboard displays "Project Cut Line" instead of "Projected Cut Line"; AdminBatchRosterModal uses a raw emoji (📋) instead of a Lucide icon; clickable rows/cards use <div> onClick rather than native <button> elements.',
+    resolution:
+      'Fixed copy to "Projected Cut Line", replaced the emoji with <ClipboardList /> in AdminBatchRosterModal, and converted clickable <div> rows, hero cards, and the settlement ledger toggle to native <button type="button"> elements with aria-pressed/aria-expanded and focus-visible rings.',
   },
 ];
 

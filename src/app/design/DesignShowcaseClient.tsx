@@ -4,10 +4,10 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Activity,
-  AlertTriangle,
   ArrowLeft,
   Award,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   DollarSign,
   Eye,
@@ -21,6 +21,7 @@ import {
   Trophy,
   Type,
 } from 'lucide-react';
+import { Badge } from '@/components/ui';
 import { Header } from '@/components/Header';
 import { GolferHeadshot } from '@/components/GolferHeadshot';
 import { CompetitorRow } from '@/components/CompetitorRow';
@@ -81,7 +82,7 @@ type HeroGridStateMode = 'active' | 'empty';
 type ScorecardStateMode = 'active' | 'fetching' | 'loading' | 'empty';
 type StandingsStateMode = 'live' | 'finalized' | 'loading' | 'empty';
 type LeaderboardStateMode = 'populated' | 'empty';
-type DayMoneyStateMode = 'populated' | 'loading';
+type DayMoneyStateMode = 'populated' | 'emptyRoster' | 'loading';
 type ActivityFeedStateMode = 'populated' | 'loading' | 'empty';
 type LedgerStateMode = 'finalized' | 'suppressed';
 
@@ -251,7 +252,7 @@ export function DesignShowcaseClient() {
               UI Design System
             </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-tertiary/15 text-tertiary border border-tertiary/30">
-              Baseline v0.1 · Unlisted
+              v0.2 · Unlisted
             </span>
           </div>
 
@@ -261,10 +262,10 @@ export function DesignShowcaseClient() {
             </span>
             <a
               href="#audit-notes"
-              className="inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-900 border border-amber-500/30 hover:bg-amber-500/25 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary"
+              className="inline-flex items-center gap-1.5 font-bold px-3 py-1.5 rounded-lg bg-tertiary/15 text-tertiary border border-tertiary/30 hover:bg-tertiary/25 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tertiary"
             >
-              <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-              5 Audit Findings
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              5 Audit Items Resolved
             </a>
           </div>
         </div>
@@ -607,21 +608,43 @@ export function DesignShowcaseClient() {
                   <span className="text-[9px] font-black uppercase text-orange-500 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">
                     Withdrawn
                   </span>
-                  <span className="text-[11px] font-black uppercase tracking-wider text-error bg-error/10 border border-error/30 px-3 py-1 rounded-full inline-flex items-center gap-1.5">
-                    <Scissors className="w-3.5 h-3.5" aria-hidden="true" /> Project Cut Line
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant/60">
+                  <Badge variant="error" className="text-[11px] font-black uppercase tracking-wider px-3 py-1">
+                    <Scissors className="w-3.5 h-3.5" aria-hidden="true" /> Projected Cut Line
+                  </Badge>
+                  <Badge variant="neutral" className="text-xs font-bold px-3 py-1">
                     <Lock className="w-3 h-3" aria-hidden="true" /> Suppressed Until Finalization
-                  </span>
+                  </Badge>
                 </div>
               </div>
             </div>
 
             <ComponentSpecimen
+              id="ui-primitives"
+              title="Badge & ModalShell"
+              filePath="src/components/ui/Badge.tsx · ModalShell.tsx"
+              description="Extracted shared UI primitives using light-surface tokens. Badge exposes neutral, success, warning, and error variants; ModalShell provides a focus-visible dialog container (preview interactively via 'Open Batch Roster Modal' in Secondary & Admin UI)."
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge variant="neutral" className="text-xs font-bold px-3 py-1">
+                  neutral · Default / Suppressed
+                </Badge>
+                <Badge variant="success" className="text-xs font-bold px-3 py-1">
+                  success · Live / Resolved
+                </Badge>
+                <Badge variant="warning" className="text-xs font-bold px-3 py-1">
+                  warning · Archive / Cached
+                </Badge>
+                <Badge variant="error" className="text-xs font-bold px-3 py-1">
+                  <Scissors className="w-3.5 h-3.5" aria-hidden="true" /> error · Projected Cut Line
+                </Badge>
+              </div>
+            </ComponentSpecimen>
+
+            <ComponentSpecimen
               id="golfer-headshot"
               title="GolferHeadshot"
               filePath="src/components/GolferHeadshot.tsx"
-              description="Circular player avatar supporting size variants (28px to 64px) with multi-stage ESPN CDN URL fallback and a 2-letter initials fallback circle."
+              description="Circular player avatar supporting size variants (28px to 64px) with multi-stage ESPN CDN URL fallback and a light-surface (bg-surface-container-high / text-tertiary) 2-letter initials fallback circle."
             >
               <div className="flex flex-wrap items-center gap-6">
                 {[28, 36, 40, 48, 64].map((sz) => (
@@ -722,7 +745,7 @@ export function DesignShowcaseClient() {
               id="scorecard-matrix-component"
               title="ScorecardMatrix"
               filePath="src/components/ScorecardMatrix.tsx"
-              description="Collapsible 18-hole scorecard with round tabs (R1–R4), locked OUT/IN/TOT summary columns, unplayed hole dashes, background sync progress bar, and score legend."
+              description="Collapsible 18-hole scorecard with round tabs (R1–R4), upcoming scheduled round tee-time pill, locked OUT/IN/TOT summary columns, unplayed hole dashes, aligned fallback score badges, background sync progress bar, and score legend."
               controls={
                 <StateToggleGroup
                   label="ScorecardMatrix state"
@@ -894,7 +917,7 @@ export function DesignShowcaseClient() {
               id="day-money-component"
               title="DayMoneyWinners"
               filePath="src/components/DayMoneyWinners.tsx"
-              description="4-round side-pool grid showcasing all round states simultaneously: completed single winner (Day 1), completed tie split (Day 2), live in-progress leader with suppressed payout (Day 3), and pending round (Day 4)."
+              description="4-round side-pool grid showcasing all round states simultaneously: completed single winner (Day 1), completed tie split (Day 2), live in-progress leader with suppressed payout (Day 3), pending round (Day 4), plus Empty Roster state."
               controls={
                 <StateToggleGroup
                   label="DayMoneyWinners state"
@@ -902,6 +925,7 @@ export function DesignShowcaseClient() {
                   onChange={setDayMoneyMode}
                   options={[
                     { value: 'populated', label: '4-Round States' },
+                    { value: 'emptyRoster', label: 'Empty Roster' },
                     { value: 'loading', label: 'Skeleton' },
                   ]}
                 />
@@ -911,6 +935,7 @@ export function DesignShowcaseClient() {
                 dayMoneyResults={DESIGN_DAY_MONEY_RESULTS}
                 contestConfig={DESIGN_CONTEST_CONFIG_LIVE}
                 eventStatus={DESIGN_RAW_ESPN_EVENT_LIVE.status}
+                participantsCount={dayMoneyMode === 'emptyRoster' ? 0 : DESIGN_PARTICIPANTS.length}
                 loading={dayMoneyMode === 'loading'}
               />
             </ComponentSpecimen>
@@ -1166,34 +1191,50 @@ export function DesignShowcaseClient() {
 
           {/* 8. Audit Notes */}
           <section id="audit-notes" className="space-y-4 scroll-mt-20">
-            <div className="flex items-center gap-2 border-b border-outline-variant pb-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden="true" />
-              <h2 className="text-sm font-black uppercase tracking-wider text-on-surface">
-                Design Audit Notes &amp; Meeting Agenda
-              </h2>
+            <div className="flex items-center justify-between gap-2 border-b border-outline-variant pb-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-tertiary" aria-hidden="true" />
+                <h2 className="text-sm font-black uppercase tracking-wider text-on-surface">
+                  Design Audit Notes &amp; Meeting Agenda
+                </h2>
+              </div>
+              <Badge variant="success" className="text-[10px] font-extrabold uppercase px-2.5 py-0.5">
+                All 5 Resolved
+              </Badge>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {AUDIT_NOTES.map((note) => (
                 <article
                   key={note.id}
-                  className="rounded-xl bg-surface-container-lowest border border-outline-variant p-4 space-y-2 shadow-xs"
+                  className="rounded-xl bg-surface-container-lowest border border-outline-variant p-4 space-y-2.5 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-xs font-black text-on-surface">{note.title}</h3>
-                    <span
-                      className={`shrink-0 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
-                        note.severity === 'High'
-                          ? 'bg-error/10 text-error border-error/30'
-                          : note.severity === 'Medium'
-                          ? 'bg-amber-500/15 text-amber-900 border-amber-500/30'
-                          : 'bg-surface-container-high text-on-surface-variant border-outline-variant'
-                      }`}
-                    >
-                      {note.severity}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Badge
+                        variant={note.status === 'Resolved' ? 'success' : 'warning'}
+                        className="text-[10px] font-extrabold uppercase px-2 py-0.5"
+                      >
+                        {note.status}
+                      </Badge>
+                      <span
+                        className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
+                          note.severity === 'High'
+                            ? 'bg-error/10 text-error border-error/30'
+                            : note.severity === 'Medium'
+                            ? 'bg-amber-500/15 text-amber-900 border-amber-500/30'
+                            : 'bg-surface-container-high text-on-surface-variant border-outline-variant'
+                        }`}
+                      >
+                        {note.severity}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-xs text-on-surface-variant leading-relaxed">{note.summary}</p>
+                  <p className="text-xs text-on-surface leading-relaxed rounded-lg bg-tertiary/5 border border-tertiary/20 px-2.5 py-2">
+                    <span className="font-bold text-tertiary">Resolution:</span> {note.resolution}
+                  </p>
                   <p className="text-[11px] font-mono text-tertiary">{note.files}</p>
                 </article>
               ))}

@@ -1,6 +1,6 @@
 # Texas-Florida Golf Majors Showdown — Design System (`DESIGN.md`)
 
-> **Status:** Baseline Documentation (v0.1 — Current App As-Is)  
+> **Status:** Living Specification (v0.2 — Audit Items Resolved)  
 > **Live Visual Showcase:** `/design` (unlisted, `noindex`)  
 > **Tech Stack:** Next.js 16 (App Router), React 19, Tailwind CSS v4 (`@theme`), `lucide-react`
 
@@ -20,7 +20,7 @@
 
 ## 2. Color Tokens & Semantics
 
-All semantic design tokens are defined in `src/app/globals.css` under `@theme` and exposed as Tailwind v4 utilities (e.g., `bg-surface-container-low`, `text-on-surface`, `border-outline-variant`).
+All semantic design tokens are defined in `src/app/globals.css` under `@theme` (with `:root { color-scheme: light; }`) and exposed as Tailwind v4 utilities (e.g., `bg-surface-container-low`, `text-on-surface`, `border-outline-variant`). `src/app/layout.tsx` enforces a light-only `bg-surface text-on-surface` shell with no `dark` class.
 
 ### 2.1 Surface Hierarchy
 | Token (`@theme`) | Hex | Tailwind Usage | Role |
@@ -70,7 +70,7 @@ Several domain states currently use standard Tailwind palette classes directly i
   - `4th · Post-Cut`: `text-purple-400 bg-purple-500/10 border-purple-500/20`
   - `Missed Cut` / `CUT` (`CompetitorRow`, `ParticipantStandings`): `text-red-500 bg-red-500/10 border-red-500/20`
   - `Withdrawn` / `WD` (`CompetitorRow`, `ParticipantStandings`): `text-orange-500 bg-orange-500/10 border-orange-500/20`
-  - `Historical Archive` / `Cached` (`page.tsx`, `Header.tsx`): `bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200`
+  - `Historical Archive` / `Cached` (`page.tsx`, `Header.tsx`): `bg-amber-500/10 border-amber-500/30 text-amber-900`
 
 ---
 
@@ -141,21 +141,27 @@ Several domain states currently use standard Tailwind palette classes directly i
 
 ## 6. Component Inventory
 
+### 6.0 Shared UI Primitives (`src/components/ui/`)
+| Component | File | Purpose & Variants |
+| :--- | :--- | :--- |
+| `Badge` | `src/components/ui/Badge.tsx` | Standardized pill badge using light-surface tokens with `neutral`, `success`, `warning`, and `error` variants. |
+| `ModalShell` | `src/components/ui/ModalShell.tsx` | Accessible `role="dialog" aria-modal="true"` container with backdrop blur, standardized header, and focus-visible close button. |
+
 ### 6.1 Public Dashboard Components (`src/components/`)
 | Component | File | Purpose & Key Visual States |
 | :--- | :--- | :--- |
 | `Header` | `src/components/Header.tsx` | Sticky top nav bar with tournament title, formatted dates, Live/Final/Scheduled badge, manual refresh button + relative/clock timestamp, `Cached` stale indicator, `Admin Mode` badge, `/greedy` & `/admin` links, and loading skeleton. |
-| `GolferHeadshot` | `src/components/GolferHeadshot.tsx` | Circular player portrait (`size` prop, default `40px`) with multi-stage CDN fallback and 2-letter initials fallback circle. |
-| `CompetitorRow` | `src/components/CompetitorRow.tsx` | Compact interactive leaderboard row: rank circle, 36px headshot, player name, `Drafted by` / `4th · Post-Cut` / `Missed Cut` / `Withdrawn` badges, `Thru` label, and right-aligned score-to-par. Supports selected ring and inactive opacity. |
-| `TrackedPlayerHeroGrid` | `src/components/TrackedPlayerHeroGrid.tsx` | 1-to-4-column hero grid for Top View (1st–4th) or a participant's drafted roster. Shows position pill, Winner/Cut/WD badge, 48px headshot with country flag overlay, thru status, and score. Includes empty state. |
-| `ScorecardMatrix` | `src/components/ScorecardMatrix.tsx` | Collapsible (`localStorage`) 18-hole scorecard table with round selector tabs (`R1`–`R4`), `PAR` & `SCORE` rows, locked `OUT` / `IN` / `TOT` summary columns, unplayed `-` cells, background-fetch progress bar, legend footer, loading skeleton, and unavailable state. |
+| `GolferHeadshot` | `src/components/GolferHeadshot.tsx` | Circular player portrait (`size` prop, default `40px`) with multi-stage CDN fallback and a light-surface (`bg-surface-container-high` / `text-tertiary`) 2-letter initials fallback circle. |
+| `CompetitorRow` | `src/components/CompetitorRow.tsx` | Compact interactive `<button type="button">` leaderboard row: rank circle, 36px headshot, player name, `Drafted by` / `4th · Post-Cut` / `Missed Cut` / `Withdrawn` badges, `Thru` label, and right-aligned score-to-par. Supports `aria-pressed`, selected ring, and inactive opacity. |
+| `TrackedPlayerHeroGrid` | `src/components/TrackedPlayerHeroGrid.tsx` | 1-to-4-column hero grid of `<button type="button">` cards (`aria-pressed`) for Top View (1st–4th) or a participant's drafted roster. Shows position pill, Winner/Cut/WD badge, 48px headshot with country flag overlay, thru status, and score. Includes empty state. |
+| `ScorecardMatrix` | `src/components/ScorecardMatrix.tsx` | Collapsible (`localStorage`) 18-hole scorecard table with round selector tabs (`R1`–`R4`), upcoming scheduled round tee-time pill (`R2 · 12:25 PM ET`), `PAR` & `SCORE` rows, locked `OUT` / `IN` / `TOT` summary columns, unplayed `-` cells, aligned score badge fallback colors, background-fetch progress bar, legend footer, loading skeleton, and unavailable state. |
 | `ParticipantStandings` | `src/components/ParticipantStandings.tsx` | Pool leaderboard table with rank badges (1st Gold, 2nd Silver, 3rd Bronze, 4th Green), participant name + finalized prize payout, multi-line drafted golfers with round-by-round strings & `4th`/`CUT`/`WD` tags, R1–R4 team daily scores, cumulative total, and `36-Hole Cut` divider. Includes loading & empty states. |
 | `Top10Leaderboard` | `src/components/Top10Leaderboard.tsx` | Scrollable (`max-h-[520px]`) card rendering all field leaders tied at T10 or better via `CompetitorRow`, plus empty/loading fallback. |
 | `DraftedPlayersLeaderboard` | `src/components/DraftedPlayersLeaderboard.tsx` | Scrollable card rendering drafted golfers currently outside the Top 10, tagging 4th post-cut slots, plus empty state when all drafted golfers are Top 10. |
-| `FullFieldLeaderboard` | `src/components/FullFieldLeaderboard.tsx` | Searchable full PGA field list using `useDeferredValue`, `content-visibility: auto` row optimization, active field list, `Project Cut Line` divider, and cut/WD field list. |
-| `DayMoneyWinners` | `src/components/DayMoneyWinners.tsx` | 4-card grid (Day 1–Day 4) displaying daily low score badge, winner/co-leader cards with hole progress, tie-split payout amounts (suppressed as `—` until round completion), pending state, and loading skeleton. |
+| `FullFieldLeaderboard` | `src/components/FullFieldLeaderboard.tsx` | Searchable full PGA field list using `useDeferredValue`, `content-visibility: auto` row optimization, active field list, `Projected Cut Line` (`<Badge variant="error">`) divider, and cut/WD field list. |
+| `DayMoneyWinners` | `src/components/DayMoneyWinners.tsx` | 4-card grid (Day 1–Day 4) displaying daily low score badge, winner/co-leader cards with hole progress, tie-split payout amounts (suppressed as `—` until round completion), pending state, empty-roster state (`participantsCount === 0`), and loading skeleton. |
 | `LiveActivityFeed` | `src/components/LiveActivityFeed.tsx` | Filterable highlight feed (`All`, `Day Money`, `Drafted Leaders`, `Eagles`) with item counts, timestamp chips, `Show All` expansion (default 3 items), loading skeleton, and dashed empty state. |
-| `WagerSettlementLedger` | `src/components/WagerSettlementLedger.tsx` | Collapsible financial ledger (auto-collapsed until `isFinalized: true`), 4 KPI summary cards, per-participant settlement table (`Entry Fee`, `Main Prize`, `Day Money`, `Total Earnings`, `Net Profit / Loss`), and suppression notice banner. |
+| `WagerSettlementLedger` | `src/components/WagerSettlementLedger.tsx` | Collapsible financial ledger (auto-collapsed until `isFinalized: true`) with native `<button type="button">` header (`aria-expanded`), 4 KPI summary cards, per-participant settlement table (`Entry Fee`, `Main Prize`, `Day Money`, `Total Earnings`, `Net Profit / Loss`), and suppression notice `<Badge>`. |
 
 ### 6.2 Admin Components (`src/components/admin/`)
 | Component | File | Purpose |
@@ -182,15 +188,12 @@ Several domain states currently use standard Tailwind palette classes directly i
 
 ---
 
-## 8. Design Audit Notes (Current Baseline Findings)
+## 8. Design Audit Notes (5 Baseline Items Resolved)
 
-These items reflect the codebase **as-is** and are highlighted as discussion topics for designer onboarding:
+All 5 baseline design audit items have been resolved on `main`:
 
-1. **Dark `<html>` Class vs. Light Surface Tokens:** `src/app/layout.tsx` sets `<html lang="en" className="dark">` and `body` `bg-slate-950 text-slate-100`, while pages wrap content in `bg-surface text-on-surface` (`#f7f9fb` / `#000e24`). Because `.dark` is always present on `<html>`, Tailwind `dark:` variants (e.g., `dark:text-emerald-400` in `WagerSettlementLedger`, `dark:text-amber-200` in the historical banner) activate on light `#ffffff` cards, reducing text contrast.
-2. **Dark-Themed `GolferHeadshot` Fallback:** The initials avatar fallback in `src/components/GolferHeadshot.tsx` uses `bg-slate-800 border-slate-700 text-emerald-400` instead of light surface tokens (`bg-surface-container-high` / `text-tertiary`).
-3. **`ScorecardMatrix` Fallback Badge Mismatch:** When `NormalizedHoleScore.badgeClass` is supplied by `EspnTournamentAdapter`, Birdie is green (`text-tertiary`) and Bogey/Double+ are red (`text-error`), matching the legend footer. However, `ScorecardMatrix.renderScoreBadge`'s fallback branch (when `badgeClass` is absent) renders Birdie in red (`bg-error/15 text-error`) and Bogey in blue (`bg-primary-container`).
-4. **No Primitive UI Layer (`src/components/ui/`):** Buttons, selects, search inputs, badges, and modals are styled inline inside each feature component, leading to subtle differences in padding, border opacity (`/60` vs solid), and focus rings.
-5. **Minor Copy & Iconography Inconsistencies:**
-   - `FullFieldLeaderboard.tsx` reads `"Project Cut Line"` instead of `"Projected Cut Line"`.
-   - `AdminBatchRosterModal.tsx` uses a raw emoji (`📋`) in its modal title whereas other modals and sections use `lucide-react` icons.
-   - Some clickable elements (`CompetitorRow`, `TrackedPlayerHeroGrid` cards, `WagerSettlementLedger` header) use clickable `<div>`/`<section>` elements rather than native `<button>` elements or interactive row links.
+1. **[Resolved] Light-Only Root & `color-scheme: light`:** Removed `className="dark"` and `bg-slate-950 text-slate-100` from `src/app/layout.tsx` (now `bg-surface text-on-surface`), declared `color-scheme: light;` on `:root` in `src/app/globals.css`, and stripped stray `dark:*` classes in `src/app/page.tsx`, `src/components/Header.tsx`, and `src/components/WagerSettlementLedger.tsx`.
+2. **[Resolved] Light-Surface `GolferHeadshot` Fallback:** Updated `src/components/GolferHeadshot.tsx` wrapper and initials circle from dark slate (`bg-slate-800 border-slate-700 text-emerald-400`) to light surface tokens (`bg-surface-container-high border-outline-variant text-tertiary`).
+3. **[Resolved] Aligned `ScorecardMatrix` Fallback Badges:** Updated `ScorecardMatrix.renderScoreBadge` fallback colors (used when `badgeClass` is omitted) to match `EspnTournamentAdapter` and the footer legend (Birdie = green `text-tertiary`, Bogey = light red `bg-error/10 text-error`, Double+ = solid red `bg-error text-on-error`, Eagle = gold `bg-amber-500 text-amber-950`).
+4. **[Resolved] Shared UI Primitives (`src/components/ui/`):** Added `Badge.tsx`, `ModalShell.tsx`, and `index.ts`; adopted `Badge` in `FullFieldLeaderboard.tsx` and `WagerSettlementLedger.tsx` and `ModalShell` in `AdminBatchRosterModal.tsx`.
+5. **[Resolved] Copy, Iconography & Button Semantics:** Fixed `"Project Cut Line"` -> `"Projected Cut Line"` in `FullFieldLeaderboard.tsx`; replaced the clipboard emoji with `<ClipboardList />` in `AdminBatchRosterModal.tsx`; converted clickable `<div>` rows/cards/headers in `CompetitorRow.tsx`, `TrackedPlayerHeroGrid.tsx`, and `WagerSettlementLedger.tsx` to native `<button type="button">` with `aria-pressed`/`aria-expanded` and `focus-visible` rings.
