@@ -640,5 +640,55 @@ describe('usePlayerSummary Hook', () => {
       ).toBeDefined();
     }
   });
+
+  it('re-checks TTL on refreshTick change: 0 fetches within TTL, immediate re-fetch once TTL expires', async () => {
+    let currentTime = new Date('2026-04-10T14:00:00Z').getTime();
+    const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+
+    try {
+      let fetchNum = 0;
+      const fetchMock = vi.fn().mockImplementation(() => {
+        fetchNum += 1;
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            profile: { id: '12345', displayName: 'Tiger Woods' },
+            rounds: [{ period: 1, displayValue: `R1-${fetchNum}`, linescores: [] }],
+          }),
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const { result, rerender } = renderHook(
+        ({ refreshTick }: { refreshTick?: number }) =>
+          usePlayerSummary({
+            eventId: '401234',
+            competitor: mockCompetitor,
+            refreshTick,
+          }),
+        { initialProps: { refreshTick: 1 } }
+      );
+
+      await waitFor(() => {
+        expect(result.current.isFetching).toBe(false);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // 30s later: still within 300s relaxed TTL -> refreshTick bump causes 0 fetches
+      currentTime += 30_000;
+      rerender({ refreshTick: 2 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // 6 minutes later: past 300s TTL -> refreshTick bump triggers immediate fetch even with identical competitor
+      currentTime += 6 * 60 * 1000;
+      rerender({ refreshTick: 3 });
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
 });
 

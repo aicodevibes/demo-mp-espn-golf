@@ -53,9 +53,11 @@ export function CompetitorRowComponent({
     : competitor.status?.position?.displayName || competitor.order || '-';
 
   return (
-    <div
+    <button
+      type="button"
       onClick={() => playerId && onSelectPlayer?.(playerId)}
-      className={`group flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
+      aria-pressed={isSelected}
+      className={`w-full text-left group flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary ${
         statusInfo.isCut || statusInfo.isWD
           ? 'bg-surface-container-high border-outline-variant/60 text-on-surface-variant opacity-75'
           : isSelected
@@ -64,7 +66,7 @@ export function CompetitorRowComponent({
       }`}
     >
       {/* Left: Position + Headshot + Name + Drafted/Status Badges */}
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <span className="flex items-center gap-3 min-w-0 flex-1">
         {/* Rank Badge */}
         <span className="w-7 h-7 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant/60 font-bold text-xs flex items-center justify-center shrink-0">
           {displayRank}
@@ -80,8 +82,8 @@ export function CompetitorRowComponent({
         />
 
         {/* Golfer Details & Badges */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
+        <span className="block min-w-0 flex-1">
+          <span className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-on-surface group-hover:text-tertiary transition truncate max-w-40 sm:max-w-xs">
               {displayName}
             </span>
@@ -95,34 +97,34 @@ export function CompetitorRowComponent({
 
             {/* 4th Golfer Badge */}
             {isFourthGolfer && (
-              <span className="text-[9px] font-black uppercase text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
+              <span className="text-[9px] font-black uppercase text-purple-700 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/20">
                 4th · Post-Cut
               </span>
             )}
 
             {/* CUT Badge */}
             {statusInfo.isCut && (
-              <span className="text-[9px] font-black uppercase text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20">
+              <span className="text-[9px] font-black uppercase text-error bg-error/10 px-1.5 py-0.5 rounded border border-error/20">
                 Missed Cut
               </span>
             )}
 
             {/* WD Badge */}
             {statusInfo.isWD && (
-              <span className="text-[9px] font-black uppercase text-orange-500 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">
+              <span className="text-[9px] font-black uppercase text-orange-700 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">
                 Withdrawn
               </span>
             )}
-          </div>
+          </span>
 
-          <span className="text-[10px] text-on-surface-variant">
+          <span className="block text-[10px] text-on-surface-variant">
             Thru: <strong className="text-on-surface">{thru}</strong>
           </span>
-        </div>
-      </div>
+        </span>
+      </span>
 
       {/* Right: Score */}
-      <div className="text-right shrink-0 ml-3">
+      <span className="block text-right shrink-0 ml-3">
         <span
           className={`text-base font-black ${
             isUnderPar
@@ -134,8 +136,8 @@ export function CompetitorRowComponent({
         >
           {score}
         </span>
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }
 

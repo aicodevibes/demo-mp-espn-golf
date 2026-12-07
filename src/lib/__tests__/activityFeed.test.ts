@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { generateTournamentActivityEvents } from '../activityFeed';
+import { mergeCompetitorHoleLinescores, NormalizedPlayerSummary } from '@/lib/espn';
 import { Participant, ContestConfig } from '@/types/contest';
 import { ESPNCompetitor } from '@/types/espn';
 
@@ -172,5 +173,167 @@ describe('Activity Feed Generator (src/lib/activityFeed.ts)', () => {
     const leaderEvents = events.filter((e) => e.type === 'drafted_leader');
     expect(leaderEvents).toHaveLength(1);
     expect(leaderEvents[0].timestamp).toBe('Round 1');
+  });
+
+  it('matches NormalizedPlayerSummary (player.id and string scoreType) ONLY to the matching drafted golfer', () => {
+    const participants: Participant[] = [
+      { id: 'p1', name: 'Pat', draftedPlayerIds: ['10140'] },
+      { id: 'p2', name: 'Greg', draftedPlayerIds: ['9478'] },
+    ];
+
+    const competitors: ESPNCompetitor[] = [
+      {
+        id: '10140',
+        athlete: { id: '10140', displayName: 'Xander Schauffele' },
+        linescores: [{ period: 1, value: 66, displayValue: '-6' }],
+        score: '-6',
+      },
+      {
+        id: '9478',
+        athlete: { id: '9478', displayName: 'Scottie Scheffler' },
+        linescores: [{ period: 1, value: 67, displayValue: '-5' }],
+        score: '-5',
+      },
+    ];
+
+    const selectedSummary: NormalizedPlayerSummary = {
+      player: {
+        id: '10140',
+        displayName: 'Xander Schauffele',
+        shortName: 'X. Schauffele',
+        initials: 'XS',
+        headshotUrls: [],
+      },
+      rounds: [
+        {
+          period: 1,
+          displayValue: '66',
+          scoreToPar: -6,
+          formattedScore: '-6',
+          frontPar: 36,
+          frontStrokes: 34,
+          backPar: 36,
+          backStrokes: 32,
+          totalPar: 72,
+          totalStrokes: 66,
+          holes: [
+            { hole: 9, par: 5, strokes: 3, diff: -2, scoreType: 'eagle', badgeClass: '', isPlayed: true },
+            { hole: 15, par: 5, strokes: 3, diff: -2, scoreType: 'eagle', badgeClass: '', isPlayed: true },
+          ],
+        },
+      ],
+    };
+
+    const events = generateTournamentActivityEvents(
+      participants,
+      competitors,
+      { ...sampleConfig, espnEventId: '401850982' },
+      undefined,
+      '401850982',
+      selectedSummary as unknown as Map<string, NormalizedPlayerSummary>
+    );
+
+    const eagles = events.filter((e) => e.type === 'eagle');
+    expect(eagles).toHaveLength(2);
+    expect(eagles.every((e) => e.title.includes('Xander Schauffele'))).toBe(true);
+    expect(eagles.some((e) => e.title.includes('Scottie Scheffler'))).toBe(false);
+  });
+
+  it('detects eagles across all drafted golfers when scoreboard hole linescores are merged onto leaderboard competitors', () => {
+    const participants: Participant[] = [
+      { id: 'p1', name: 'Pat', draftedPlayerIds: ['10140', '10166'] },
+    ];
+
+    const leaderboardComps: ESPNCompetitor[] = [
+      {
+        id: '10140',
+        athlete: { id: '10140', displayName: 'Xander Schauffele' },
+        linescores: [{ period: 1, value: 66, displayValue: '-6' }],
+        score: '-6',
+      },
+      {
+        id: '10166',
+        athlete: { id: '10166', displayName: 'J.J. Spaun' },
+        linescores: [{ period: 1, value: 70, displayValue: '-2' }],
+        score: '-2',
+      },
+    ];
+
+    const scoreboardComps: ESPNCompetitor[] = [
+      {
+        id: '10140',
+        athlete: { id: '10140', displayName: 'Xander Schauffele' },
+        linescores: [
+          {
+            period: 1,
+            value: 66,
+            displayValue: '-6',
+            linescores: [{ period: 9, value: 3, scoreType: { displayValue: '-2' } }],
+          },
+        ],
+      },
+      {
+        id: '10166',
+        athlete: { id: '10166', displayName: 'J.J. Spaun' },
+        linescores: [
+          {
+            period: 1,
+            value: 70,
+            displayValue: '-2',
+            linescores: [{ period: 15, value: 3, scoreType: { displayValue: '-2' } }],
+          },
+        ],
+      },
+    ];
+
+    const merged = mergeCompetitorHoleLinescores(leaderboardComps, scoreboardComps);
+    const events = generateTournamentActivityEvents(
+      participants,
+      merged,
+      { ...sampleConfig, espnEventId: '401850982' },
+      undefined,
+      '401850982'
+    );
+
+    const eagles = events.filter((e) => e.type === 'eagle');
+    expect(eagles).toHaveLength(2);
+    expect(eagles.map((e) => e.title)).toEqual(
+      expect.arrayContaining([
+        'Eagle Highlight: Xander Schauffele',
+        'Eagle Highlight: J.J. Spaun',
+      ])
+    );
+  });
+
+  it('uses provided options.eventCourses or options.dayMoneyResults for non-par-72 Day Money events', () => {
+    const participants: Participant[] = [
+      { id: 'p1', name: 'Pat', draftedPlayerIds: ['g1'] },
+    ];
+    const competitors: ESPNCompetitor[] = [
+      {
+        id: 'g1',
+        athlete: { id: 'g1', displayName: 'Justin Rose' },
+        status: { period: 1, thru: 18, type: { state: 'post', completed: true } },
+        linescores: [{ period: 1, value: 68 }],
+      },
+    ];
+    const par70Config: ContestConfig = {
+      ...sampleConfig,
+      coursePar: null,
+    };
+
+    const events = generateTournamentActivityEvents(
+      participants,
+      competitors,
+      par70Config,
+      { period: 1, type: { state: 'post', completed: true } },
+      '401811961',
+      undefined,
+      { eventCourses: [{ id: '1', name: 'Sedgefield', shotsToPar: 70 }] }
+    );
+
+    const dayMoney = events.filter((e) => e.type === 'day_money');
+    expect(dayMoney).toHaveLength(1);
+    expect(dayMoney[0].subtitle).toContain('68(-2)');
   });
 });

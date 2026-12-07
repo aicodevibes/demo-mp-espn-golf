@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { calculateDayMoneyWinners } from '../scoring';
+import { resolveEffectiveEventStatus, isEventFinal } from '@/lib/espn';
 import { Participant, ContestConfig } from '@/types/contest';
-import { ESPNCompetitor, ESPNEventStatus } from '@/types/espn';
+import { ESPNCompetitor, ESPNEvent, ESPNEventStatus } from '@/types/espn';
 
 describe('Day Money Diagnosis & Requirements Test Loop', () => {
   const config: ContestConfig = {
@@ -170,5 +171,66 @@ describe('Day Money Diagnosis & Requirements Test Loop', () => {
     expect(results[2].lowScore).toBe('-4');
     expect(results[2].winners[0].payout).toBe(0);
     expect(results[2].winners[0].thru).toBe('16');
+  });
+
+  it('merges competitions[0].status (STATUS_PLAY_COMPLETE) without marking tournament final and completes Round 1 Day Money', () => {
+    const participants: Participant[] = [
+      { id: 'p1', name: 'Alice', draftedPlayerIds: ['g1'] },
+      { id: 'p2', name: 'Bob', draftedPlayerIds: ['g2'] },
+    ];
+
+    const competitors: ESPNCompetitor[] = [
+      {
+        id: 'g1',
+        athlete: { id: 'g1', displayName: 'Matt Fitzpatrick' },
+        status: { period: 1, thru: 0, type: { name: 'STATUS_SCHEDULED', state: 'pre', completed: false } },
+        linescores: [{ period: 1, value: 65, displayValue: '-7' }],
+      },
+      {
+        id: 'g2',
+        athlete: { id: 'g2', displayName: 'Xander Schauffele' },
+        status: { period: 2, thru: 0, type: { name: 'STATUS_SCHEDULED', state: 'pre', completed: false } },
+        linescores: [{ period: 1, value: 66, displayValue: '-6' }, { period: 2 } as unknown as NonNullable<ESPNCompetitor['linescores']>[number]],
+      },
+    ];
+
+    const rawEvent: ESPNEvent = {
+      id: '401850982',
+      name: 'Hero World Challenge',
+      status: {
+        type: { id: '2', name: 'STATUS_IN_PROGRESS', state: 'in', completed: false, description: 'In Progress' },
+      },
+      competitions: [
+        {
+          id: '401850982',
+          status: {
+            period: 1,
+            type: {
+              id: '35',
+              name: 'STATUS_PLAY_COMPLETE',
+              state: 'post',
+              description: 'Play Complete',
+              detail: 'Round 1 - Play Complete',
+              shortDetail: 'Round 1 - Play Complete',
+            },
+          },
+          competitors,
+        },
+      ],
+    };
+
+    const effectiveStatus = resolveEffectiveEventStatus(rawEvent);
+    expect(effectiveStatus?.type?.state).toBe('in');
+    expect(effectiveStatus?.type?.detail).toBe('Round 1 - Play Complete');
+    expect(effectiveStatus?.period).toBe(1);
+    expect(isEventFinal(effectiveStatus)).toBe(false);
+
+    const results = calculateDayMoneyWinners(participants, competitors, config, effectiveStatus);
+    expect(results[0].isCompleted).toBe(true);
+    expect(results[0].lowScore).toBe('65(-7)');
+    expect(results[0].winners[0].participantName).toBe('Alice');
+    expect(results[0].winners[0].payout).toBe(100);
+    expect(results[1].isCompleted).toBe(false);
+    expect(results[1].lowScore).toBeNull();
   });
 });

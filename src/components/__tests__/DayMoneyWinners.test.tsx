@@ -137,4 +137,24 @@ describe('DayMoneyWinners Component Rendering', () => {
     const coLeaders = screen.getAllByText('Co-Leader');
     expect(coLeaders).toHaveLength(2);
   });
+
+  it('renders "No Participants Configured" instead of "Round pending" when participantsCount is 0', () => {
+    const emptyResults: DayMoneyRoundResult[] = [
+      { round: 1, lowScore: null, totalPool: 75, isCompleted: false, winners: [] },
+      { round: 2, lowScore: null, totalPool: 75, isCompleted: false, winners: [] },
+      { round: 3, lowScore: null, totalPool: 75, isCompleted: false, winners: [] },
+      { round: 4, lowScore: null, totalPool: 75, isCompleted: false, winners: [] },
+    ];
+
+    render(
+      <DayMoneyWinners
+        dayMoneyResults={emptyResults}
+        contestConfig={contestConfig}
+        participantsCount={0}
+      />
+    );
+
+    expect(screen.getByText('No Participants Configured')).toBeDefined();
+    expect(screen.queryByText('Round pending')).toBeNull();
+  });
 });

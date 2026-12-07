@@ -5,6 +5,7 @@ import { Participant, ContestConfig, WagerSettlementSummary } from '@/types/cont
 import { ESPNCompetitor } from '@/types/espn';
 import { calculateWagerSettlement } from '@/lib/scoring';
 import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
+import { Badge } from './ui';
 
 interface WagerSettlementLedgerProps {
   participants?: Participant[];
@@ -32,38 +33,37 @@ export function WagerSettlementLedger({
   return (
     <section className="bg-surface-container-low border border-outline-variant rounded-2xl p-6 space-y-6 shadow-xs">
       {/* Header Banner */}
-      <div
+      <button
+        type="button"
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className="flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none border-b border-outline-variant/60 pb-4 hover:opacity-90 transition"
+        aria-expanded={!isCollapsed}
+        aria-label={isCollapsed ? 'Expand Wager Settlement & Payout Ledger' : 'Collapse Wager Settlement & Payout Ledger'}
+        className="w-full text-left flex flex-wrap items-center justify-between gap-4 cursor-pointer select-none border-b border-outline-variant/60 pb-4 hover:opacity-90 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary rounded-lg"
       >
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-black uppercase tracking-wider text-on-surface">
+        <span className="flex items-center gap-2">
+          <span className="text-base font-black uppercase tracking-wider text-on-surface">
             Wager Settlement & Payout Ledger
-          </h2>
-        </div>
+          </span>
+        </span>
 
-        {/* Lock / Final Badge & Collapser Button */}
-        <div className="flex items-center gap-3">
+        {/* Lock / Final Badge & Collapser Chevron */}
+        <span className="flex items-center gap-3">
           {isFinal ? (
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
+            <Badge variant="success" className="text-xs font-extrabold px-3 py-1">
               Official Final Settlement
-            </span>
+            </Badge>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant/60">
+            <Badge variant="neutral" className="text-xs font-bold px-3 py-1">
               <Lock className="w-3 h-3" />
               Suppressed Until Finalization
-            </span>
+            </Badge>
           )}
 
-          <button
-            type="button"
-            className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface-variant transition"
-            aria-label={isCollapsed ? 'Expand ledger' : 'Collapse ledger'}
-          >
+          <span className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface-variant transition inline-flex items-center justify-center">
             {isCollapsed ? <ChevronDown className="w-5 h-5" /> : <ChevronUp className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+          </span>
+        </span>
+      </button>
 
       {!isCollapsed && (
         <>
@@ -80,7 +80,7 @@ export function WagerSettlementLedger({
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-on-surface-variant block">
                 Total Fees Collected
               </span>
-              <p className="text-lg font-black text-emerald-800 dark:text-emerald-400">
+              <p className="text-lg font-black text-tertiary">
                 ${summary.totalEntryFeesCollected}
               </p>
             </div>
@@ -147,13 +147,13 @@ export function WagerSettlementLedger({
                       <td className="py-3.5 px-4 text-right font-mono font-black text-sm">
                         {isFinal ? (
                           isProfit ? (
-                            <span className="text-emerald-800 dark:text-emerald-400">
+                            <span className="text-tertiary">
                               +${s.netBalance}
                             </span>
                           ) : isBreakEven ? (
                             <span className="text-on-surface-variant">$0</span>
                           ) : (
-                            <span className="text-red-700 dark:text-red-400">
+                            <span className="text-error">
                               -${Math.abs(s.netBalance)}
                             </span>
                           )

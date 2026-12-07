@@ -26,7 +26,7 @@ describe('GolferHeadshot & Initials Fallback', () => {
     expect(img).toBeInTheDocument();
   });
 
-  it('renders initials badge fallback when no valid image src is provided', () => {
+  it('renders initials badge fallback with light surface tokens when no valid image src is provided', () => {
     render(
       <GolferHeadshot
         name="Rory McIlroy"
@@ -35,7 +35,11 @@ describe('GolferHeadshot & Initials Fallback', () => {
       />
     );
 
-    expect(screen.getByText('RM')).toBeInTheDocument();
+    const badge = screen.getByText('RM');
+    expect(badge).toBeInTheDocument();
+    expect(badge.className).toContain('bg-surface-container-high');
+    expect(badge.className).toContain('text-tertiary');
+    expect(badge.className).not.toContain('bg-slate-800');
     expect(screen.queryByAltText('Rory McIlroy')).not.toBeInTheDocument();
   });
 });
