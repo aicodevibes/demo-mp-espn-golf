@@ -8,10 +8,17 @@ interface DayMoneyWinnersProps {
   dayMoneyResults: DayMoneyRoundResult[];
   contestConfig: ContestConfig | null;
   eventStatus?: any;
+  participantsCount?: number;
   loading?: boolean;
 }
 
-export function DayMoneyWinners({ dayMoneyResults, contestConfig, eventStatus, loading }: DayMoneyWinnersProps) {
+export function DayMoneyWinners({
+  dayMoneyResults,
+  contestConfig,
+  eventStatus,
+  participantsCount,
+  loading,
+}: DayMoneyWinnersProps) {
   if (loading) {
     return (
       <div className="p-card rounded-xl bg-surface-container-low border border-outline-variant animate-pulse space-y-4">
@@ -37,7 +44,16 @@ export function DayMoneyWinners({ dayMoneyResults, contestConfig, eventStatus, l
         </span>
       </div>
 
-      {/* 4-Day Winners Grid */}
+      {/* 4-Day Winners Grid or Empty Roster State */}
+      {participantsCount === 0 ? (
+        <div className="bg-surface-container-lowest border border-dashed border-outline-variant/60 rounded-lg p-6 text-center space-y-2">
+          <Award className="w-6 h-6 text-outline mx-auto opacity-70" />
+          <h4 className="text-sm font-bold text-on-surface">No Participants Configured</h4>
+          <p className="text-xs text-on-surface-variant max-w-md mx-auto">
+            Add participants and drafted rosters in the Admin panel to track Day Money winners for each round.
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {dayMoneyResults.map((result) => {
           const hasWinners = result.winners && result.winners.length > 0;
@@ -134,6 +150,7 @@ export function DayMoneyWinners({ dayMoneyResults, contestConfig, eventStatus, l
           );
         })}
       </div>
+      )}
     </div>
   );
 }

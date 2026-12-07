@@ -244,4 +244,100 @@ describe('TournamentContext public polling isolation', () => {
     expect(result.current.competitors[0].athlete?.displayName).toBe('Rory McIlroy');
     expect(result.current.error).toBeNull();
   });
+
+  it('preserves scoreboard hole-by-hole linescores on competitors when leaderboard omits nested holes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/api/espn/scoreboard')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              events: [
+                {
+                  id: '401850982',
+                  name: 'Hero World Challenge',
+                  status: { type: { state: 'in', description: 'In Progress' } },
+                  competitions: [
+                    {
+                      id: '401850982',
+                      competitors: [
+                        {
+                          id: '10140',
+                          athlete: { id: '10140', displayName: 'Xander Schauffele' },
+                          score: '-6',
+                          linescores: [
+                            {
+                              period: 1,
+                              value: 66,
+                              displayValue: '-6',
+                              linescores: [
+                                { period: 9, value: 3, scoreType: { displayValue: '-2' } },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          });
+        }
+
+        if (url.includes('/api/espn/leaderboard')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({
+              events: [
+                {
+                  id: '401850982',
+                  name: 'Hero World Challenge',
+                  status: { type: { state: 'in', description: 'In Progress' } },
+                  competitions: [
+                    {
+                      id: '401850982',
+                      status: {
+                        period: 1,
+                        type: { name: 'STATUS_PLAY_COMPLETE', state: 'post', detail: 'Round 1 - Play Complete' },
+                      },
+                      competitors: [
+                        {
+                          id: '10140',
+                          athlete: { id: '10140', displayName: 'Xander Schauffele' },
+                          score: { value: 66, displayValue: '-6' },
+                          status: { period: 2, thru: 0, type: { state: 'pre' } },
+                          linescores: [{ period: 1, value: 66, displayValue: '-6' }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+          });
+        }
+
+        return Promise.resolve({ ok: true, json: async () => ({}) });
+      })
+    );
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <TournamentProvider initialEventId="401850982">{children}</TournamentProvider>
+    );
+
+    const { result } = renderHook(() => useTournament(), { wrapper });
+
+    await waitFor(
+      () => {
+        expect(result.current.loading).toBe(false);
+        expect(result.current.competitors).toHaveLength(1);
+        expect(result.current.competitors[0].linescores?.[0]?.linescores).toHaveLength(1);
+      },
+      { container: document.body }
+    );
+
+    expect(result.current.competitors[0].linescores?.[0]?.linescores?.[0]?.period).toBe(9);
+  });
 });

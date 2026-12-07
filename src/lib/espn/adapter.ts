@@ -8,6 +8,7 @@ import {
 import {
   parseESPNScoreboardResponse,
   resolveActiveEvent,
+  resolveEffectiveEventStatus,
   resolveEventCompetitorsWithFallback,
   formatEventDates,
   formatScoreDisplay,
@@ -293,7 +294,8 @@ export function normalizeTournamentSnapshot(
   );
 
   const eventStatus: ESPNEventStatus =
-    detailedEvent?.status || activeEvent?.status || {
+    resolveEffectiveEventStatus(detailedEvent) ||
+    resolveEffectiveEventStatus(activeEvent) || {
       type: {
         name: 'STATUS_SCHEDULED',
         description: 'Scheduled',

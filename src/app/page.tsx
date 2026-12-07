@@ -13,12 +13,19 @@ import { WagerSettlementLedger } from '@/components/WagerSettlementLedger';
 import { LiveActivityFeed } from '@/components/LiveActivityFeed';
 import { ChevronDown, ChevronUp, Trophy } from 'lucide-react';
 import { useEventContext } from '@/context/EventContext';
-import { DEFAULT_PLAYER_DIRECTORY_MAP, EspnTournamentAdapter } from '@/lib/espn';
+import {
+  DEFAULT_PLAYER_DIRECTORY_MAP,
+  EspnTournamentAdapter,
+  resolveEventSeason,
+  resolveEffectiveEventStatus,
+  defaultPlayerSummaryStore,
+  buildPlayerSummaryCacheKey,
+  NormalizedPlayerSummary,
+} from '@/lib/espn';
 import { ESPNCompetitor } from '@/types/espn';
 import {
   usePlayerSummary,
   prefetchPlayerSummaries,
-  resolveEventSeason,
 } from '@/hooks/usePlayerSummary';
 
 export default function DashboardPage() {
@@ -140,6 +147,10 @@ export default function DashboardPage() {
   }, [tournament, effectiveSelectedPlayerId, displayCompetitors]);
 
   const eventSeason = useMemo(() => resolveEventSeason(activeEvent), [activeEvent]);
+  const effectiveEventStatus = useMemo(
+    () => resolveEffectiveEventStatus(activeEvent),
+    [activeEvent]
+  );
 
   // Fetch Hole-by-Hole Player Summary via usePlayerSummary custom hook
   const {
@@ -151,7 +162,29 @@ export default function DashboardPage() {
     competitor: selectedCompetitor,
     season: eventSeason,
     forceRefreshKey: manualRefreshNonce || undefined,
+    refreshTick: lastRefreshedAt?.getTime(),
   });
+
+  // Collect cached hole-by-hole summaries for drafted golfers so LiveActivityFeed sees eagles across the roster
+  const draftedPlayerSummaries = useMemo(() => {
+    const map = new Map<string, NormalizedPlayerSummary>();
+    if (playerSummary?.player?.id) {
+      map.set(playerSummary.player.id, playerSummary);
+    }
+    if (!selectedEventId || participants.length === 0) return map;
+
+    for (const p of participants) {
+      for (const gid of p.draftedPlayerIds || []) {
+        if (!gid || map.has(gid)) continue;
+        const cacheKey = buildPlayerSummaryCacheKey(selectedEventId, gid, eventSeason);
+        const cached = cacheKey ? defaultPlayerSummaryStore.getCached(cacheKey) : undefined;
+        if (cached?.summary) {
+          map.set(gid, cached.summary);
+        }
+      }
+    }
+    return map;
+  }, [playerSummary, selectedEventId, participants, eventSeason]);
 
   // Bounded Watchlist Scorecard Pre-fetch for the first 4 visible Hero Watchlist golfers
   useEffect(() => {
@@ -183,9 +216,9 @@ export default function DashboardPage() {
       {/* Historical Archive Banner */}
       {isHistoricalView && (
         <div className="max-w-7xl w-full mx-auto px-4 lg:px-8 mt-4">
-          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-900 flex flex-wrap items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2 text-xs font-bold">
-              <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <Trophy className="w-4 h-4 text-amber-700 shrink-0" />
               <span>Viewing Historical Archive: {activeEvent?.name || 'Tournament'} ({selectedEventId})</span>
             </div>
             <button
@@ -270,7 +303,7 @@ export default function DashboardPage() {
             <TrackedPlayerHeroGrid
               trackedCompetitors={displayCompetitors}
               allCompetitors={tournament.competitors}
-              eventStatus={activeEvent?.status}
+              eventStatus={effectiveEventStatus}
               rankDisplayMap={fieldEvaluation.rankDisplayMap}
               selectedPlayerId={selectedPlayerId || selectedCompetitor?.athlete?.id || selectedCompetitor?.id}
               onSelectPlayer={setSelectedPlayerId}
@@ -283,7 +316,7 @@ export default function DashboardPage() {
           <ScorecardMatrix
             playerSummary={playerSummary}
             competitor={selectedCompetitor}
-            eventStatus={activeEvent?.status}
+            eventStatus={effectiveEventStatus}
             loading={loadingSummary}
             isFetching={isFetchingSummary}
             playerName={selectedCompetitor?.athlete?.displayName}
@@ -343,7 +376,8 @@ export default function DashboardPage() {
           <DayMoneyWinners
             dayMoneyResults={contestEvaluation.dayMoneyResults}
             contestConfig={contestConfig}
-            eventStatus={activeEvent?.status}
+            eventStatus={effectiveEventStatus}
+            participantsCount={participants.length}
             loading={eventContextLoading}
           />
         </section>
@@ -354,9 +388,12 @@ export default function DashboardPage() {
             participants={participants}
             competitors={competitors}
             contestConfig={contestConfig}
-            eventStatus={activeEvent?.status}
+            eventStatus={effectiveEventStatus}
             selectedEventId={selectedEventId}
             playerSummary={playerSummary}
+            playerSummaries={draftedPlayerSummaries}
+            dayMoneyResults={contestEvaluation.dayMoneyResults}
+            eventCourses={activeEvent?.courses}
           />
         </section>
 
@@ -366,7 +403,7 @@ export default function DashboardPage() {
             participants={participants}
             competitors={competitors}
             contestConfig={contestConfig}
-            eventStatus={activeEvent?.status}
+            eventStatus={effectiveEventStatus}
             wagerLedger={contestEvaluation.wagerLedger}
           />
         </section>

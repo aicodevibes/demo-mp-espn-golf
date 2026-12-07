@@ -93,6 +93,19 @@ export function ScorecardMatrix({
     (r) => r.period === activeRound
   ) || startedRounds[0];
 
+  const latestStartedPeriod =
+    startedRounds.length > 0 ? startedRounds[startedRounds.length - 1].period : 0;
+  const upcomingRoundPeriod = competitor?.status?.period;
+  const upcomingThru = competitor?.status?.thru;
+  const upcomingDetail = competitor?.status?.detail;
+  const hasUpcomingScheduledRound = Boolean(
+    typeof upcomingRoundPeriod === 'number' &&
+      upcomingRoundPeriod > latestStartedPeriod &&
+      (upcomingThru === 0 || upcomingThru === undefined || upcomingThru === '0') &&
+      competitor?.status?.type?.state === 'pre' &&
+      upcomingDetail
+  );
+
   const normRound = currentRoundData as NormalizedRoundLinescore | undefined;
   const holes = currentRoundData?.holes || [];
   const frontNine = holes.filter((h) => h.hole >= 1 && h.hole <= 9);
@@ -133,7 +146,7 @@ export function ScorecardMatrix({
 
     if (type.includes('eagle') || diff <= -2) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs bg-amber-400 text-amber-950 font-black ring-2 ring-amber-300 shadow-xs">
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs bg-amber-500 text-amber-950 border border-amber-400 font-black">
           {strokes}
         </span>
       );
@@ -141,7 +154,7 @@ export function ScorecardMatrix({
 
     if (type.includes('birdie') || diff === -1) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs bg-error/15 text-error font-extrabold ring-1 ring-error/40 shadow-xs">
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs bg-tertiary/15 text-tertiary border border-tertiary font-bold">
           {strokes}
         </span>
       );
@@ -149,7 +162,7 @@ export function ScorecardMatrix({
 
     if (type.includes('bogey') || diff === 1) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-xs bg-primary-container text-on-primary-container font-semibold">
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-xs bg-error/10 text-error border border-error/30 font-semibold">
           {strokes}
         </span>
       );
@@ -157,7 +170,7 @@ export function ScorecardMatrix({
 
     if (type.includes('double') || diff >= 2) {
       return (
-        <span className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-xs bg-secondary-container text-on-secondary-container font-bold ring-1 ring-outline-variant">
+        <span className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-xs bg-error text-on-error border border-error font-bold">
           {strokes}
         </span>
       );
@@ -251,6 +264,15 @@ export function ScorecardMatrix({
               );
             })}
           </div>
+
+          {hasUpcomingScheduledRound && (
+            <span
+              data-testid="upcoming-round-tee-time"
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant whitespace-nowrap"
+            >
+              R{upcomingRoundPeriod} · {upcomingDetail}
+            </span>
+          )}
 
           <button
             onClick={toggleCollapse}

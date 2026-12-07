@@ -7,6 +7,7 @@ import { TrackedPlayerHeroGrid } from '../TrackedPlayerHeroGrid';
 import { CompetitorRow } from '../CompetitorRow';
 import { FullFieldLeaderboard } from '../FullFieldLeaderboard';
 import { NormalizedCompetitor } from '@/lib/espn';
+import { EnrichedCompetitor } from '@/lib/domain';
 
 describe('Leaderboard Views with Normalized Competitors', () => {
   const mockNormalizedCompetitor: NormalizedCompetitor = {
@@ -86,7 +87,12 @@ describe('Leaderboard Views with Normalized Competitors', () => {
       expect(screen.getByText('Cut Golfer')).toBeDefined();
       expect(screen.getByText('Missed Cut')).toBeDefined();
 
-      fireEvent.click(screen.getByText('Cut Golfer'));
+      const selectedCard = screen.getByRole('button', { name: /Scottie Scheffler/i });
+      expect(selectedCard).toHaveAttribute('aria-pressed', 'true');
+      const cutCard = screen.getByRole('button', { name: /Cut Golfer/i });
+      expect(cutCard).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(cutCard);
       expect(onSelectPlayer).toHaveBeenCalledWith('1234');
     });
 
@@ -115,7 +121,10 @@ describe('Leaderboard Views with Normalized Competitors', () => {
       expect(screen.getByText('-8')).toBeDefined();
       expect(screen.getByText('14')).toBeDefined();
 
-      fireEvent.click(screen.getByText('Scottie Scheffler'));
+      const rowBtn = screen.getByRole('button', { name: /Scottie Scheffler/i });
+      expect(rowBtn).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(rowBtn);
       expect(onSelect).toHaveBeenCalledWith('4604625');
     });
   });
@@ -137,6 +146,33 @@ describe('Leaderboard Views with Normalized Competitors', () => {
       expect(searchInput).toHaveAttribute('id', 'fullfield-search-input');
       expect(searchInput).toHaveAttribute('name', 'searchQuery');
       expect(searchInput).toHaveAttribute('aria-label', 'Search golfer by name');
+    });
+
+    it('renders "Projected Cut Line" divider when cutField has competitors', () => {
+      const cutEnriched: EnrichedCompetitor = {
+        ...mockCutCompetitor,
+        formattedRank: 'CUT',
+        parsedScoreToPar: 7,
+        isInactive: true,
+        profile: {
+          id: '1234',
+          name: 'Cut Golfer',
+          initials: 'CG',
+          headshotUrls: [],
+          draftedBy: [],
+        },
+      };
+
+      render(
+        <FullFieldLeaderboard
+          competitors={[mockCutCompetitor]}
+          participants={[]}
+          activeField={[]}
+          cutField={[cutEnriched]}
+        />
+      );
+
+      expect(screen.getByText(/Projected Cut Line/i)).toBeInTheDocument();
     });
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   clearMemorySnapshots,
   getMemorySnapshot,
+  getFreshMemorySnapshot,
   getRecentMemorySnapshot,
   setMemorySnapshot,
   setMemorySnapshotMaxEntries,
@@ -87,6 +88,30 @@ describe('serverCache bounded LRU & staleness cap', () => {
       timestamp: new Date('2026-04-10T12:00:00Z').getTime(),
       ageSeconds: 10,
       isLive: true,
+    });
+  });
+
+  it('getFreshMemorySnapshot returns entry before freshTtlMs expires, expires cleanly while preserving stale fallback, and ignores entries without freshTtlMs', () => {
+    setMemorySnapshot('no-fresh-ttl', { score: 0 });
+    expect(getFreshMemorySnapshot('no-fresh-ttl')).toBeUndefined();
+
+    setMemorySnapshot('fresh-key', { score: -4 }, {
+      isLive: true,
+      freshTtlMs: 15_000,
+      cacheControl: 'public, s-maxage=15, stale-while-revalidate=30',
+    });
+
+    vi.advanceTimersByTime(14_999);
+    const freshHit = getFreshMemorySnapshot<{ score: number }>('fresh-key');
+    expect(freshHit?.data).toEqual({ score: -4 });
+    expect(freshHit?.cacheControl).toBe('public, s-maxage=15, stale-while-revalidate=30');
+
+    vi.advanceTimersByTime(1); // 15_000ms total -> fresh TTL expired
+    expect(getFreshMemorySnapshot('fresh-key')).toBeUndefined();
+
+    // Retained for stale-while-error fallback within maxAgeMs
+    expect(getMemorySnapshot<{ score: number }>('fresh-key', 30 * 60 * 1000)?.data).toEqual({
+      score: -4,
     });
   });
 });

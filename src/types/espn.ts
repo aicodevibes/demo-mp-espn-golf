@@ -29,6 +29,7 @@ export interface ESPNEventStatus {
     state?: string;
     completed?: boolean;
   };
+  roundStatus?: ESPNEventStatus;
 }
 
 export interface ESPNCourseHole {
@@ -57,6 +58,7 @@ export interface ESPNEvent {
   courses?: ESPNCourse[];
   competitions?: Array<{
     id: string;
+    status?: ESPNEventStatus;
     competitors: ESPNCompetitor[];
   }>;
   status?: ESPNEventStatus;
@@ -78,6 +80,8 @@ export interface ESPNCompetitor {
     thru?: number | string;
     hole?: number;
     displayValue?: string;
+    detail?: string;
+    teeTime?: string;
     position?: {
       id?: string;
       displayName?: string;

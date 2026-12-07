@@ -204,5 +204,40 @@ describe('Header Component', () => {
     expect(warning).toBeTruthy();
     expect(warning.getAttribute('title')).toContain('503');
   });
+
+  it('renders competition round detail when event.status lacks detail (e.g. Live (Round 1 - Play Complete))', () => {
+    const eventWithCompStatus = {
+      id: '401850982',
+      name: 'Hero World Challenge',
+      date: '2026-12-03T12:00Z',
+      endDate: '2026-12-06T23:00Z',
+      status: {
+        type: {
+          name: 'STATUS_IN_PROGRESS',
+          description: 'In Progress',
+          state: 'in',
+          completed: false,
+        },
+      },
+      competitions: [
+        {
+          id: '401850982',
+          status: {
+            period: 1,
+            type: {
+              name: 'STATUS_PLAY_COMPLETE',
+              state: 'post',
+              description: 'Play Complete',
+              detail: 'Round 1 - Play Complete',
+            },
+          },
+          competitors: [],
+        },
+      ],
+    };
+
+    render(<Header eventName="Hero World Challenge" eventObj={eventWithCompStatus} />);
+    expect(screen.getByText(/Live \(Round 1 - Play Complete\)/)).toBeInTheDocument();
+  });
 });
 

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { ShieldCheck, LogOut, Trophy, Calendar, Activity, Award, RotateCw, AlertTriangle } from 'lucide-react';
 import { ESPNEvent } from '@/types/espn';
-import { NormalizedTournament, formatEventDates } from '@/lib/espn';
+import { NormalizedTournament, formatEventDates, resolveEffectiveEventStatus } from '@/lib/espn';
 
 export function formatRelativeTime(date: Date | null, now: Date = new Date()): string {
   if (!date) return '';
@@ -84,8 +84,13 @@ export function Header({
   const rawEvent = !isNorm ? (eventObj as ESPNEvent | null | undefined) : null;
 
   const formattedDates = normEvent?.datesFormatted || formatEventDates(rawEvent?.date, rawEvent?.endDate);
-  const eventState = normEvent?.statusState || rawEvent?.status?.type?.state;
-  const statusDetail = normEvent?.statusDetail || rawEvent?.status?.type?.detail || 'Scheduled';
+  const effectiveStatus = rawEvent ? resolveEffectiveEventStatus(rawEvent) : undefined;
+  const eventState = normEvent?.statusState || effectiveStatus?.type?.state;
+  const statusDetail =
+    normEvent?.statusDetail ||
+    effectiveStatus?.type?.detail ||
+    effectiveStatus?.type?.description ||
+    'Scheduled';
   const isEventUnpopulated = !eventName && !eventObj;
   const isLoadingEvent = !mounted || eventLoading || isEventUnpopulated;
   const displayName = eventName || eventObj?.name;
@@ -176,7 +181,7 @@ export function Header({
                       )}
                       {isStaleData && (
                         <span
-                          className="text-[9px] font-semibold px-1 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                          className="text-[9px] font-semibold px-1 py-0.2 rounded bg-amber-500/15 text-amber-800 border border-amber-500/30"
                           title="Displaying cached snapshot while upstream data is delayed"
                           data-testid="header-stale-badge"
                         >
@@ -192,7 +197,7 @@ export function Header({
                     <span
                       role="status"
                       aria-live="polite"
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 border border-amber-500/30"
                       title={error.message || 'Upstream sync failed; displaying retained leaderboard'}
                       data-testid="header-error-warning"
                     >

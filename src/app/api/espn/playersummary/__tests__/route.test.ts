@@ -74,7 +74,13 @@ describe('/api/espn/playersummary Route Handler', () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       expect.stringContaining('playersummary?season=2026&player=12345'),
       expect.objectContaining({
-        next: { revalidate: 15, tags: ['espn-playersummary'] },
+        cache: 'no-store',
+      })
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('sports.core.api.espn.com'),
+      expect.objectContaining({
+        next: { revalidate: 3600, tags: ['espn-core-event'] },
       })
     );
   });
@@ -242,15 +248,23 @@ describe('/api/espn/playersummary Route Handler', () => {
       expect(liveRes.status).toBe(200);
       expect(liveRes.headers.get('Cache-Control')).toBe('public, s-maxage=15, stale-while-revalidate=30');
 
-      // Subsequent request for completed event should also align fetch revalidate: 300
+      // Within 300s relaxed TTL for completed event -> reuses fresh memory cache (0 upstream calls)
       const fetchSpy = global.fetch as ReturnType<typeof vi.fn>;
       fetchSpy.mockClear();
+      vi.advanceTimersByTime(120_000);
+      await GET(
+        new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580385&playerId=12345&season=2026')
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      // Past 300s relaxed TTL -> fetches live upstream with cache: no-store
+      vi.advanceTimersByTime(181_000);
       await GET(
         new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580385&playerId=12345&season=2026')
       );
       expect(fetchSpy).toHaveBeenCalledWith(
         expect.stringContaining('playersummary'),
-        expect.objectContaining({ next: { revalidate: 300, tags: ['espn-playersummary'] } })
+        expect.objectContaining({ cache: 'no-store' })
       );
 
       // Advance 31 minutes: live event expires, completed event stays cached up to 24h
@@ -493,5 +507,65 @@ describe('/api/espn/playersummary Route Handler', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shares a single sports.core.api.espn.com core-event fetch across multiple golfers in the same event and coalesces concurrent normal requests', async () => {
+    let coreFetchCount = 0;
+    let summaryFetchCount = 0;
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('sports.core.api.espn.com')) {
+        coreFetchCount += 1;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: { type: { state: 'in', name: 'STATUS_IN_PROGRESS' } },
+              courses: [{ id: '1', name: 'Augusta National', shotsToPar: 72, holes: [{ shotsToPar: 4 }] }],
+            }),
+            { status: 200 }
+          )
+        );
+      }
+
+      summaryFetchCount += 1;
+      const playerId = /player=([^&]+)/.exec(url)?.[1] ?? 'unknown';
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            profile: { id: playerId, displayName: `Golfer ${playerId}` },
+            rounds: [],
+          }),
+          { status: 200 }
+        )
+      );
+    });
+
+    // Sequential requests for 3 different golfers in the same event -> 1 coreEvent fetch total
+    const r1 = await GET(
+      new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580400&playerId=101&season=2026')
+    );
+    const r2 = await GET(
+      new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580400&playerId=102&season=2026')
+    );
+    const r3 = await GET(
+      new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580400&playerId=103&season=2026')
+    );
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(200);
+    expect((await r3.json()).courseName).toBe('Augusta National');
+    expect(coreFetchCount).toBe(1);
+    expect(summaryFetchCount).toBe(3);
+
+    // Concurrent normal requests for the same golfer coalesce onto 1 summary fetch
+    const [c1, c2] = await Promise.all([
+      GET(new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580400&playerId=104&season=2026')),
+      GET(new NextRequest('http://localhost:3000/api/espn/playersummary?eventId=401580400&playerId=104&season=2026')),
+    ]);
+    expect(c1.status).toBe(200);
+    expect(c2.status).toBe(200);
+    expect(coreFetchCount).toBe(1);
+    expect(summaryFetchCount).toBe(4);
   });
 });

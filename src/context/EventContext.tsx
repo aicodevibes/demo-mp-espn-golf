@@ -9,7 +9,7 @@ import { AppConfig } from '@/lib/firebase/firestore';
 import { Participant, ContestConfig } from '@/types/contest';
 import { ContestEvaluationResult } from '@/lib/contestEngine';
 import { ESPNEvent, ESPNCompetitor } from '@/types/espn';
-import { NormalizedTournament } from '@/lib/espn';
+import { NormalizedTournament, resolveEffectiveEventStatus } from '@/lib/espn';
 import { FieldLeaderboardEvaluation } from '@/lib/domain';
 
 export { LIVE_POLL_INTERVAL_MS, RELAXED_POLL_INTERVAL_MS };
@@ -47,11 +47,16 @@ function EventContextBridge({ children }: { children: ReactNode }) {
   const contestState = useContest();
   const liveSyncState = useLiveSync();
 
+  const effectiveEventStatus = useMemo(
+    () => resolveEffectiveEventStatus(tournamentState.activeEvent),
+    [tournamentState.activeEvent]
+  );
+
   const fieldEvaluation = useFieldEvaluation({
     tournament: tournamentState.tournament,
     competitors: tournamentState.competitors,
     participants: contestState.participants,
-    eventStatus: tournamentState.activeEvent?.status,
+    eventStatus: effectiveEventStatus,
     playerDirectoryMap: contestState.firestorePlayerMap,
   });
 
@@ -59,7 +64,7 @@ function EventContextBridge({ children }: { children: ReactNode }) {
     participants: contestState.participants,
     competitors: tournamentState.competitors,
     contestConfig: contestState.contestConfig,
-    eventStatus: tournamentState.activeEvent?.status,
+    eventStatus: effectiveEventStatus,
     playerDirectoryMap: contestState.firestorePlayerMap,
     eventCourses: tournamentState.activeEvent?.courses,
   });
