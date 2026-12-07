@@ -2,7 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ScorecardMatrix } from '../ScorecardMatrix';
 import { NormalizedPlayerSummary, NormalizedCompetitor } from '@/lib/espn';
 
@@ -217,5 +217,77 @@ describe('ScorecardMatrix Component', () => {
     );
 
     expect(screen.getByText('R2 (-3)')).toBeInTheDocument();
+  });
+
+  it('renders upcoming scheduled Round 2 tee-time pill without rendering an empty R2 tab', () => {
+    const r1OnlySummary: NormalizedPlayerSummary = {
+      ...mockNormalizedSummary,
+      rounds: [mockNormalizedSummary.rounds[0]],
+    };
+
+    const preR2Comp: NormalizedCompetitor = {
+      ...mockCompetitor,
+      status: {
+        period: 2,
+        thru: 0,
+        detail: '12:25 PM ET',
+        type: { state: 'pre', completed: false, description: 'Scheduled' },
+      },
+    };
+
+    render(
+      <ScorecardMatrix
+        playerSummary={r1OnlySummary}
+        competitor={preR2Comp}
+        playerName="Matt Fitzpatrick"
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'R1 (-5)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^R2/ })).toBeNull();
+    const teePill = screen.getByTestId('upcoming-round-tee-time');
+    expect(teePill).toHaveTextContent('R2 · 12:25 PM ET');
+  });
+
+  it('renders fallback score badges matching legend colors when badgeClass is omitted', () => {
+    const fallbackBadgeSummary: NormalizedPlayerSummary = {
+      ...mockNormalizedSummary,
+      rounds: [
+        {
+          period: 1,
+          displayValue: '72',
+          scoreToPar: 0,
+          formattedScore: 'E',
+          frontPar: 36,
+          frontStrokes: 8,
+          backPar: 36,
+          backStrokes: 0,
+          totalPar: 72,
+          totalStrokes: 8,
+          holes: [
+            { hole: 1, par: 4, strokes: 3, diff: -1, scoreType: 'birdie', badgeClass: '', isPlayed: true },
+            { hole: 2, par: 4, strokes: 5, diff: 1, scoreType: 'bogey', badgeClass: '', isPlayed: true },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ScorecardMatrix
+        playerSummary={fallbackBadgeSummary}
+        competitor={mockCompetitor}
+        playerName="Scottie Scheffler"
+      />
+    );
+
+    const scoreRow = screen.getByText('SCORE').closest('tr');
+    expect(scoreRow).not.toBeNull();
+    const birdieBadge = within(scoreRow!).getByText('3');
+    expect(birdieBadge.className).toContain('text-tertiary');
+    expect(birdieBadge.className).not.toContain('text-error');
+
+    const bogeyBadge = within(scoreRow!).getByText('5');
+    expect(bogeyBadge.className).toContain('text-error');
+    expect(bogeyBadge.className).not.toContain('bg-primary-container');
   });
 });

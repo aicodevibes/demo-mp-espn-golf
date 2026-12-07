@@ -1,6 +1,6 @@
 import { ESPNCompetitor, ESPNCourse, ESPNEventStatus } from '@/types/espn';
 // eslint-disable-next-line no-restricted-imports -- legacy ADR-0002 bypass; migrate to EspnTournamentAdapter
-import { getPlayerStatusInfo, evaluateGolferRoundScore, isRoundCompleted, getGolferCumulativeScoreToPar, DEFAULT_PLAYER_DIRECTORY_MAP } from './espn/eventHelpers';
+import { getPlayerStatusInfo, evaluateGolferRoundScore, isRoundCompleted, isRoundPlayComplete, getGolferCumulativeScoreToPar, DEFAULT_PLAYER_DIRECTORY_MAP } from './espn/eventHelpers';
 import {
   Participant,
   ParticipantStanding,
@@ -352,11 +352,13 @@ export function calculateDayMoneyWinners(
     // Round is completed if:
     // 1. ESPN tournament state is post-tournament ('post' / completed), OR
     // 2. ESPN tournament period has advanced past this round (eventStatus.period > rd), OR
-    // 3. ALL active drafted candidates for this round have finished 18 holes
+    // 3. ESPN competition roundStatus confirms this round is play-complete, OR
+    // 4. ALL active drafted candidates for this round have finished 18 holes
     const allCandidatesFinished = candidates.length > 0 && candidates.every((c) => c.isCompleted || c.thruNum === 18);
     const isRoundDone = Boolean(
       eventStatus?.type?.state === 'post' ||
       (typeof eventStatus?.period === 'number' && eventStatus.period > rd) ||
+      isRoundPlayComplete(eventStatus, rd) ||
       allCandidatesFinished
     );
 

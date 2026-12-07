@@ -1,5 +1,53 @@
 import { ESPNCompetitor, ESPNCompetitorScore, ESPNCourse, ESPNEvent, ESPNEventStatus, ESPNCalendarItem } from '@/types/espn';
 
+const MIN_VALID_SEASON_YEAR = 1900;
+const MAX_VALID_SEASON_YEAR = 9999;
+
+/**
+ * Normalizes a candidate 4-digit PGA Tour season year, falling back to the current calendar year.
+ */
+export function normalizeSeason(season?: number): number {
+  if (
+    typeof season === 'number' &&
+    Number.isInteger(season) &&
+    season >= MIN_VALID_SEASON_YEAR &&
+    season <= MAX_VALID_SEASON_YEAR
+  ) {
+    return season;
+  }
+  return new Date().getFullYear();
+}
+
+/**
+ * Resolve the 4-digit PGA Tour season year from an ESPN event, falling back to
+ * UTC year of `event.date` and finally the current calendar year.
+ */
+export function resolveEventSeason(
+  event?: Pick<ESPNEvent, 'season' | 'date'> | null
+): number {
+  const explicitYear = event?.season?.year;
+  if (
+    typeof explicitYear === 'number' &&
+    Number.isInteger(explicitYear) &&
+    explicitYear >= MIN_VALID_SEASON_YEAR &&
+    explicitYear <= MAX_VALID_SEASON_YEAR
+  ) {
+    return explicitYear;
+  }
+
+  if (event?.date) {
+    const parsed = new Date(event.date);
+    if (!Number.isNaN(parsed.getTime())) {
+      const utcYear = parsed.getUTCFullYear();
+      if (utcYear >= MIN_VALID_SEASON_YEAR && utcYear <= MAX_VALID_SEASON_YEAR) {
+        return utcYear;
+      }
+    }
+  }
+
+  return new Date().getFullYear();
+}
+
 export interface CourseParResolutionOptions {
   eventCourses?: ESPNCourse[] | null;
   eventCourseHoles?: number[];
@@ -385,6 +433,139 @@ export function resolveActiveEvent(
     return events[0] || null;
   }
   return activeEventObj || null;
+}
+
+/**
+ * Merges tournament-level `event.status` with competition-level `event.competitions[0].status`.
+ * Preserves tournament-level `type.state` / `type.completed` so a round-end `STATUS_PLAY_COMPLETE`
+ * (`state: 'post'`) never falsely marks an active multi-round tournament as final.
+ */
+export function resolveEffectiveEventStatus(event?: ESPNEvent | null): ESPNEventStatus | undefined {
+  const evStatus = event?.status;
+  const compStatus = event?.competitions?.[0]?.status;
+
+  if (!evStatus && !compStatus) return undefined;
+  if (!compStatus) return evStatus;
+  if (!evStatus) return compStatus;
+
+  const period =
+    typeof evStatus.period === 'number' && evStatus.period > 0
+      ? evStatus.period
+      : (compStatus.period ?? evStatus.period);
+
+  const detail =
+    evStatus.type?.detail ||
+    compStatus.type?.detail ||
+    evStatus.type?.description ||
+    compStatus.type?.description;
+
+  const shortDetail =
+    evStatus.type?.shortDetail ||
+    compStatus.type?.shortDetail ||
+    evStatus.type?.detail ||
+    compStatus.type?.detail;
+
+  return {
+    ...evStatus,
+    period,
+    type: {
+      ...(compStatus.type || {}),
+      ...(evStatus.type || {}),
+      state: evStatus.type?.state || compStatus.type?.state,
+      completed:
+        evStatus.type?.completed !== undefined
+          ? evStatus.type.completed
+          : compStatus.type?.completed,
+      detail,
+      shortDetail,
+    },
+    roundStatus: compStatus,
+  };
+}
+
+/**
+ * Returns true when competition roundStatus confirms the specified round has completed play.
+ */
+export function isRoundPlayComplete(
+  eventStatus?: ESPNEventStatus | null,
+  round?: number
+): boolean {
+  if (typeof round !== 'number' || round <= 0) return false;
+  const rs = eventStatus?.roundStatus;
+  if (!rs || typeof rs.period !== 'number') return false;
+  if (rs.period > round) return true;
+  if (rs.period === round) {
+    const name = (rs.type?.name || '').toUpperCase();
+    const detail = (rs.type?.detail || '').toLowerCase();
+    return Boolean(
+      name === 'STATUS_PLAY_COMPLETE' ||
+        rs.type?.state === 'post' ||
+        rs.type?.completed === true ||
+        detail.includes('play complete')
+    );
+  }
+  return false;
+}
+
+/**
+ * Attaches nested hole-by-hole `linescores` from scoreboard competitors onto leaderboard
+ * competitors when the leaderboard payload omits hole-level arrays.
+ */
+export function mergeCompetitorHoleLinescores(
+  leaderboardComps: ESPNCompetitor[],
+  scoreboardComps?: ESPNCompetitor[] | null
+): ESPNCompetitor[] {
+  if (!Array.isArray(leaderboardComps) || leaderboardComps.length === 0) {
+    return leaderboardComps || [];
+  }
+  if (!Array.isArray(scoreboardComps) || scoreboardComps.length === 0) {
+    return leaderboardComps;
+  }
+
+  const scoreboardMap = new Map<string, ESPNCompetitor>();
+  scoreboardComps.forEach((c) => {
+    const id = c?.athlete?.id || c?.id;
+    if (id) scoreboardMap.set(id, c);
+  });
+
+  return leaderboardComps.map((comp) => {
+    const id = comp?.athlete?.id || comp?.id;
+    const sbComp = id ? scoreboardMap.get(id) : undefined;
+    if (
+      !sbComp ||
+      !Array.isArray(sbComp.linescores) ||
+      sbComp.linescores.length === 0 ||
+      !Array.isArray(comp.linescores) ||
+      comp.linescores.length === 0
+    ) {
+      return comp;
+    }
+
+    const sbRoundsByPeriod = new Map<number, NonNullable<ESPNCompetitor['linescores']>[number]>();
+    sbComp.linescores.forEach((ls, idx) => {
+      const period = ls.period ?? idx + 1;
+      sbRoundsByPeriod.set(period, ls);
+    });
+
+    let changed = false;
+    const mergedLinescores = comp.linescores.map((ls, idx) => {
+      if (Array.isArray(ls.linescores) && ls.linescores.length > 0) {
+        return ls;
+      }
+      const period = ls.period ?? idx + 1;
+      const sbRound = sbRoundsByPeriod.get(period);
+      if (sbRound && Array.isArray(sbRound.linescores) && sbRound.linescores.length > 0) {
+        changed = true;
+        return {
+          ...ls,
+          linescores: sbRound.linescores,
+        };
+      }
+      return ls;
+    });
+
+    return changed ? { ...comp, linescores: mergedLinescores } : comp;
+  });
 }
 
 export interface WinnerStatusInfo {
@@ -879,12 +1060,13 @@ export function isRoundCompleted(
     if (round > 2 && statusInfo.isCut) return false;
   }
 
-  // 1. If the player or tournament has already advanced past this round with full strokes (>= 40), it is completed.
+  // 1. If the player or tournament has already advanced past this round (or competition roundStatus marks it complete) with full strokes (>= 40), it is completed.
   const playerPeriod = comp.status?.period;
   const eventPeriod = eventStatus?.period;
   if (
     ((typeof playerPeriod === 'number' && playerPeriod > round) ||
-      (typeof eventPeriod === 'number' && eventPeriod > round)) &&
+      (typeof eventPeriod === 'number' && eventPeriod > round) ||
+      isRoundPlayComplete(eventStatus, round)) &&
     ls.value >= 40
   ) {
     return true;

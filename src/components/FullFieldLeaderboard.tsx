@@ -4,6 +4,7 @@ import { Search, Scissors } from 'lucide-react';
 import { Participant } from '@/types/contest';
 import { evaluateLeaderboard, EnrichedCompetitor } from '@/lib/domain';
 import { CompetitorRow, EMPTY_DRAFTED_BY } from './CompetitorRow';
+import { Badge } from './ui';
 
 interface FullFieldLeaderboardProps {
   competitors: ESPNCompetitor[];
@@ -100,9 +101,9 @@ export function FullFieldLeaderboard({
           <div className="pt-4 pb-2">
             <div className="flex items-center gap-3">
               <div className="h-px bg-error/30 flex-1" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-error bg-error/10 border border-error/30 px-3 py-1 rounded-full flex items-center gap-1.5">
-                <Scissors className="w-3.5 h-3.5" /> Project Cut Line ({cutField.length} Golfers Cut / WD)
-              </span>
+              <Badge variant="error" className="text-[11px] font-black uppercase tracking-wider px-3 py-1">
+                <Scissors className="w-3.5 h-3.5" /> Projected Cut Line ({cutField.length} Golfers Cut / WD)
+              </Badge>
               <div className="h-px bg-error/30 flex-1" />
             </div>
           </div>

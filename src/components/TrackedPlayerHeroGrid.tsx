@@ -31,7 +31,7 @@ export function TrackedPlayerHeroGrid({
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       {trackedCompetitors.map((comp, idx) => {
         const playerId = comp.athlete?.id || comp.id || `player-${idx}`;
         const isSelected = selectedPlayerId === playerId;
@@ -62,10 +62,12 @@ export function TrackedPlayerHeroGrid({
           (comp.order ? `${comp.order}` : '-');
 
         return (
-          <div
+          <button
+            type="button"
             key={`${playerId}-${idx}`}
             onClick={() => onSelectPlayer?.(playerId)}
-            className={`cursor-pointer group relative overflow-hidden rounded-xl border p-card transition-all duration-200 ${
+            aria-pressed={isSelected}
+            className={`w-full text-left cursor-pointer group relative overflow-hidden rounded-xl border p-4 sm:p-5 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tertiary ${
               winnerInfo.isWinner
                 ? 'bg-surface-container-lowest border-amber-500 shadow-md ring-2 ring-amber-500/20'
                 : statusInfo.isCut
@@ -78,7 +80,7 @@ export function TrackedPlayerHeroGrid({
             }`}
           >
             {/* Top Winner or Rank Badge */}
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="flex items-center justify-between gap-2 mb-3">
               <span className="text-[11px] font-bold text-on-surface-variant bg-surface-container-high px-2 py-0.5 rounded border border-outline-variant/60">
                 Pos: {computedRank}
               </span>
@@ -100,12 +102,12 @@ export function TrackedPlayerHeroGrid({
                   {winnerInfo.badgeLabel}
                 </span>
               ) : null}
-            </div>
+            </span>
 
-            <div className="flex items-start justify-between gap-3">
+            <span className="flex items-center justify-between gap-2.5 min-w-0">
               {/* Headshot & Bio */}
-              <div className="flex items-center gap-3">
-                <div className="relative">
+              <span className="flex items-center gap-3 min-w-0 flex-1">
+                <span className="relative shrink-0">
                   <GolferHeadshot
                     name={comp.athlete?.displayName || 'Golfer'}
                     src={comp.athlete?.headshot?.href}
@@ -123,22 +125,25 @@ export function TrackedPlayerHeroGrid({
                       className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border border-surface-container-lowest shadow-xs"
                     />
                   )}
-                </div>
+                </span>
 
-                <div>
-                  <h3 className="text-sm font-bold text-on-surface group-hover:text-tertiary transition truncate max-w-30">
+                <span className="block min-w-0 flex-1">
+                  <span
+                    title={comp.athlete?.displayName || 'Golfer'}
+                    className="block text-sm font-bold text-on-surface group-hover:text-tertiary transition truncate"
+                  >
                     {comp.athlete?.displayName || 'Golfer'}
-                  </h3>
-                  <p className="text-[11px] text-on-surface-variant">
+                  </span>
+                  <span className="block text-[11px] text-on-surface-variant truncate">
                     Thru: <span className="font-semibold text-on-surface">{thru}</span>
-                  </p>
-                </div>
-              </div>
+                  </span>
+                </span>
+              </span>
 
               {/* Total Score to Par */}
-              <div className="text-right">
-                <div
-                  className={`text-xl font-black ${
+              <span className="block text-right shrink-0 pl-1">
+                <span
+                  className={`block text-xl font-black leading-tight tabular-nums ${
                     isUnderPar
                       ? 'text-tertiary'
                       : isOverPar
@@ -147,13 +152,13 @@ export function TrackedPlayerHeroGrid({
                   }`}
                 >
                   {score}
-                </div>
-                <div className="text-[10px] uppercase font-bold tracking-wider text-outline">
+                </span>
+                <span className="block text-[10px] uppercase font-bold tracking-wider text-outline">
                   Total
-                </div>
-              </div>
-            </div>
-          </div>
+                </span>
+              </span>
+            </span>
+          </button>
         );
       })}
     </div>

@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Participant, ContestConfig } from '@/types/contest';
-import { ESPNCompetitor } from '@/types/espn';
+import { Participant, ContestConfig, DayMoneyRoundResult } from '@/types/contest';
+import { ESPNCompetitor, ESPNCourse, ESPNEventStatus } from '@/types/espn';
 import {
   generateTournamentActivityEvents,
   ActivityEvent,
   ActivityEventType,
+  ActivitySummaryLike,
 } from '@/lib/activityFeed';
+import { NormalizedPlayerSummary } from '@/lib/espn';
 import {
   Radio,
   DollarSign,
@@ -20,10 +22,13 @@ export interface LiveActivityFeedProps {
   participants?: Participant[];
   competitors?: ESPNCompetitor[];
   contestConfig?: ContestConfig | null;
-  eventStatus?: any;
+  eventStatus?: ESPNEventStatus | null;
   events?: ActivityEvent[];
   selectedEventId?: string;
-  playerSummary?: any;
+  playerSummary?: NormalizedPlayerSummary | ActivitySummaryLike | null;
+  playerSummaries?: Map<string, NormalizedPlayerSummary | ActivitySummaryLike>;
+  dayMoneyResults?: DayMoneyRoundResult[];
+  eventCourses?: ESPNCourse[] | null;
   loading?: boolean;
   className?: string;
 }
@@ -44,6 +49,9 @@ export function LiveActivityFeed({
   events: initialEvents,
   selectedEventId,
   playerSummary,
+  playerSummaries,
+  dayMoneyResults,
+  eventCourses,
   loading = false,
   className = '',
 }: LiveActivityFeedProps) {
@@ -59,9 +67,21 @@ export function LiveActivityFeed({
       contestConfig,
       eventStatus,
       selectedEventId,
-      playerSummary
+      playerSummaries ?? playerSummary,
+      { eventCourses, dayMoneyResults }
     );
-  }, [participants, competitors, contestConfig, eventStatus, selectedEventId, initialEvents, playerSummary]);
+  }, [
+    participants,
+    competitors,
+    contestConfig,
+    eventStatus,
+    selectedEventId,
+    initialEvents,
+    playerSummary,
+    playerSummaries,
+    eventCourses,
+    dayMoneyResults,
+  ]);
 
   const allEvents = initialEvents && initialEvents.length > 0 ? initialEvents : generatedEvents;
 
@@ -161,7 +181,9 @@ export function LiveActivityFeed({
           <Radio className="w-8 h-8 text-on-surface-variant/40 mx-auto" />
           <h4 className="text-sm font-semibold text-on-surface">No Activity Events</h4>
           <p className="text-xs text-on-surface-variant max-w-sm mx-auto">
-            {activeFilter === 'all'
+            {participants.length === 0 && (!initialEvents || initialEvents.length === 0)
+              ? 'No participants configured for this tournament. Add participants and drafted rosters in the Admin panel to track Day Money, Drafted Leaders, and Eagles.'
+              : activeFilter === 'all'
               ? 'No live events recorded yet for this tournament state. Check back as round play progresses.'
               : `No ${activeFilter.replace('_', ' ')} events found in the current tournament data.`}
           </p>

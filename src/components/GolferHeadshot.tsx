@@ -49,7 +49,7 @@ export function GolferHeadshot({
     return (
       <div
         style={{ width: `${size}px`, height: `${size}px` }}
-        className={`flex items-center justify-center rounded-full bg-slate-800 border border-slate-700 font-bold text-emerald-400 select-none shadow-sm ${
+        className={`flex items-center justify-center rounded-full bg-surface-container-high border border-outline-variant font-bold text-tertiary select-none shadow-xs ${
           size >= 48 ? 'text-xs' : 'text-[10px]'
         } ${className}`}
         title={name || profile?.name}
@@ -62,7 +62,7 @@ export function GolferHeadshot({
   return (
     <div
       style={{ width: `${size}px`, height: `${size}px` }}
-      className={`relative overflow-hidden rounded-full bg-slate-800 border border-slate-700/80 shrink-0 ${className}`}
+      className={`relative overflow-hidden rounded-full bg-surface-container-high border border-outline-variant shrink-0 ${className}`}
     >
       <Image
         src={effectiveSrc}

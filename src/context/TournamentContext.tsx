@@ -14,6 +14,7 @@ import { ESPNEvent, ESPNCompetitor } from '@/types/espn';
 import {
   resolveActiveEvent,
   resolveEventCompetitorsWithFallback,
+  mergeCompetitorHoleLinescores,
   readScoreboardCache,
   writeScoreboardCache,
   writeCachedActiveEventId,
@@ -279,10 +280,33 @@ export function TournamentProvider({
     fetchLeaderboard();
   }, [selectedViewerEventId, fetchLeaderboard]);
 
+  const scoreboardCompetitors = useMemo(() => {
+    if (!selectedViewerEventId) return undefined;
+    return events.find((e) => e.id === selectedViewerEventId)?.competitions?.[0]?.competitors;
+  }, [events, selectedViewerEventId]);
+
+  const mergedCompetitors = useMemo(
+    () => mergeCompetitorHoleLinescores(competitors, scoreboardCompetitors),
+    [competitors, scoreboardCompetitors]
+  );
+
+  const effectiveDetailedEvent = useMemo(() => {
+    if (!activeEventObj) return null;
+    const firstComp = activeEventObj.competitions?.[0];
+    if (!firstComp || mergedCompetitors === competitors) return activeEventObj;
+    return {
+      ...activeEventObj,
+      competitions: [
+        { ...firstComp, competitors: mergedCompetitors },
+        ...activeEventObj.competitions!.slice(1),
+      ],
+    };
+  }, [activeEventObj, mergedCompetitors, competitors]);
+
   const tournament = useMemo(() => {
     return EspnTournamentAdapter.normalizeTournamentSnapshot(
       { events },
-      activeEventObj,
+      effectiveDetailedEvent,
       {
         activeEventId: selectedViewerEventId,
         playerDirectoryMap: firestorePlayerMap,
@@ -290,7 +314,7 @@ export function TournamentProvider({
         coursePar,
       }
     );
-  }, [events, activeEventObj, selectedViewerEventId, firestorePlayerMap, hasCut, coursePar]);
+  }, [events, effectiveDetailedEvent, selectedViewerEventId, firestorePlayerMap, hasCut, coursePar]);
 
   const value: TournamentContextState = useMemo(
     () => ({
@@ -300,7 +324,7 @@ export function TournamentProvider({
       setEventOverride: setViewerEventIdOverride,
       events,
       activeEvent,
-      competitors,
+      competitors: mergedCompetitors,
       tournament,
       loading,
       fetchLeaderboard,
@@ -319,7 +343,7 @@ export function TournamentProvider({
       setViewerEventIdOverride,
       events,
       activeEvent,
-      competitors,
+      mergedCompetitors,
       tournament,
       loading,
       fetchLeaderboard,

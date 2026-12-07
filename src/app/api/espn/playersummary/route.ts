@@ -1,175 +1,33 @@
 import { NextRequest } from 'next/server';
-import { ESPNEventStatus } from '@/types/espn';
 import {
-  getMemorySnapshot,
-  peekMemorySnapshotLiveState,
-  setMemorySnapshot,
+  enrichPlayerSummaryWithCourseMetadata,
+  determinePlayerSummaryLiveState,
+  CoreEventPayload,
+  PlayerSummaryPayload,
+} from '@/lib/espn';
+import {
+  getCoreEventSnapshot,
+  setCoreEventSnapshot,
+  getInFlightCoreEventRequest,
+  setInFlightCoreEventRequest,
+  deleteInFlightCoreEventRequest,
 } from '../serverCache';
 import {
-  LIVE_CACHE_CONTROL,
-  RELAXED_CACHE_CONTROL,
-  NO_STORE_CACHE_CONTROL,
   LIVE_MAX_STALE_MS,
   RELAXED_MAX_STALE_MS,
   LIVE_REVALIDATE_SECONDS,
   RELAXED_REVALIDATE_SECONDS,
+  LIVE_FRESH_TTL_MS,
+  RELAXED_FRESH_TTL_MS,
   validateEspnQueryParams,
   isStatusActive,
   extractEventStatus,
   createUpstreamFetchOptions,
-  buildStaleFallbackResult,
-  buildUpstreamErrorResult,
-  executeWithForceCooldown,
-  ProxyJsonResult,
+  proxyEspnEndpoint,
 } from '../proxyUtils';
 
 const CORE_EVENT_REVALIDATE_SECONDS = 3600;
-
-interface CoreCourseHole {
-  number?: number;
-  shotsToPar?: number;
-}
-
-interface CoreCourse {
-  id?: string | number;
-  name?: string;
-  shotsToPar?: number;
-  holes?: CoreCourseHole[];
-}
-
-interface CoreEventPayload {
-  status?: ESPNEventStatus;
-  competitions?: Array<{ status?: ESPNEventStatus }>;
-  events?: Array<{ status?: ESPNEventStatus }>;
-  courses?: CoreCourse[];
-}
-
-interface PlayerSummaryRound {
-  period?: number;
-  value?: number;
-  status?: ESPNEventStatus;
-  courseId?: string | number;
-  course?: { id?: string | number };
-  courseHoles?: Array<number | undefined>;
-  courseName?: string;
-  shotsToPar?: number;
-}
-
-interface PlayerSummaryPayload {
-  status?: ESPNEventStatus;
-  events?: Array<{ status?: ESPNEventStatus }>;
-  courseId?: string | number;
-  course?: { id?: string | number };
-  competitor?: {
-    courseId?: string | number;
-    course?: { id?: string | number };
-  };
-  rounds?: PlayerSummaryRound[];
-  courseHoles?: Array<number | undefined>;
-  courseName?: string;
-  shotsToPar?: number;
-  [key: string]: unknown;
-}
-
-function extractSummaryCourseId(data: PlayerSummaryPayload): string | number | undefined {
-  const topLevelId = data.courseId ?? data.course?.id;
-  if (topLevelId !== undefined && topLevelId !== null && String(topLevelId).trim() !== '') {
-    return topLevelId;
-  }
-
-  const competitorCourseId = data.competitor?.courseId ?? data.competitor?.course?.id;
-  if (
-    competitorCourseId !== undefined &&
-    competitorCourseId !== null &&
-    String(competitorCourseId).trim() !== ''
-  ) {
-    return competitorCourseId;
-  }
-
-  if (Array.isArray(data.rounds) && data.rounds.length > 0) {
-    for (let i = data.rounds.length - 1; i >= 0; i--) {
-      const round = data.rounds[i];
-      const roundCourseId = round?.courseId ?? round?.course?.id;
-      if (
-        roundCourseId !== undefined &&
-        roundCourseId !== null &&
-        String(roundCourseId).trim() !== ''
-      ) {
-        return roundCourseId;
-      }
-    }
-  }
-
-  return undefined;
-}
-
-function attachCourseToTarget(
-  target: {
-    courseName?: string;
-    shotsToPar?: number;
-    courseHoles?: Array<number | undefined>;
-  },
-  course: CoreCourse | undefined
-): void {
-  if (!course) return;
-  if (course.name !== undefined) {
-    target.courseName = course.name;
-  }
-  if (course.shotsToPar !== undefined) {
-    target.shotsToPar = course.shotsToPar;
-  }
-  if (Array.isArray(course.holes) && course.holes.length > 0) {
-    target.courseHoles = course.holes.map((h) => h.shotsToPar);
-  }
-}
-
-function resolveCourseFromEvent(
-  courses: CoreCourse[] | undefined,
-  courseId?: string | number
-): CoreCourse | undefined {
-  if (!Array.isArray(courses) || courses.length === 0) return undefined;
-
-  if (courseId !== undefined && courseId !== null && String(courseId).trim() !== '') {
-    const matched = courses.find(
-      (c) => c?.id !== undefined && c?.id !== null && String(c.id) === String(courseId)
-    );
-    if (matched) return matched;
-  }
-
-  return courses[0];
-}
-
-function determinePlayerSummaryLiveState(
-  summaryData: PlayerSummaryPayload,
-  coreEventData?: CoreEventPayload
-): boolean | undefined {
-  const coreStatus = extractEventStatus(coreEventData);
-  if (coreStatus) {
-    return isStatusActive(coreStatus);
-  }
-
-  const summaryStatus = extractEventStatus(summaryData);
-  if (summaryStatus) {
-    return isStatusActive(summaryStatus);
-  }
-
-  if (Array.isArray(summaryData.rounds) && summaryData.rounds.length > 0) {
-    if (summaryData.rounds.some((round) => isStatusActive(round?.status))) {
-      return true;
-    }
-    if (
-      summaryData.rounds.length >= 4 &&
-      summaryData.rounds.every(
-        (round) =>
-          round?.status?.type?.state === 'post' || round?.status?.type?.completed === true
-      )
-    ) {
-      return false;
-    }
-  }
-
-  return undefined;
-}
+const CORE_EVENT_MAX_AGE_MS = CORE_EVENT_REVALIDATE_SECONDS * 1000;
 
 function resolvePlayerSummaryMaxAgeMs(data: unknown, isLive?: boolean): number {
   if (isLive !== undefined) {
@@ -196,53 +54,84 @@ export async function GET(req: NextRequest) {
 
   const cacheKey = `playersummary:${eventId}:${playerId}:${season}`;
 
-  return executeWithForceCooldown({
+  return proxyEspnEndpoint<PlayerSummaryPayload>({
     cacheKey,
     isForce,
-    fetchUpstream: async (): Promise<ProxyJsonResult<PlayerSummaryPayload>> => {
-      try {
-        const playerSummaryUrl = new URL(
-          `https://site.web.api.espn.com/apis/site/v2/sports/golf/pga/leaderboard/${encodeURIComponent(eventId)}/playersummary`
-        );
-        playerSummaryUrl.searchParams.set('season', season);
-        playerSummaryUrl.searchParams.set('player', playerId);
+    freshTtlMs: (_data, isLive) => (isLive === false ? RELAXED_FRESH_TTL_MS : LIVE_FRESH_TTL_MS),
+    maxStaleMs: resolvePlayerSummaryMaxAgeMs,
+    fallbackErrorMessage: 'Failed to fetch ESPN Player Summary',
+    executeFetch: async ({ isForce: force, priorLive }) => {
+      const playerSummaryUrl = new URL(
+        `https://site.web.api.espn.com/apis/site/v2/sports/golf/pga/leaderboard/${encodeURIComponent(eventId)}/playersummary`
+      );
+      playerSummaryUrl.searchParams.set('season', season);
+      playerSummaryUrl.searchParams.set('player', playerId);
 
+      const summaryRevalidate =
+        priorLive === false ? RELAXED_REVALIDATE_SECONDS : LIVE_REVALIDATE_SECONDS;
+
+      const playerSummaryFetchOptions = createUpstreamFetchOptions({
+        isForce: force,
+        revalidate: summaryRevalidate,
+        tags: ['espn-playersummary'],
+      });
+
+      const cachedCoreEvent = getCoreEventSnapshot<CoreEventPayload>(eventId, CORE_EVENT_MAX_AGE_MS);
+      const existingCoreInFlight =
+        cachedCoreEvent === undefined
+          ? getInFlightCoreEventRequest<CoreEventPayload>(eventId)
+          : undefined;
+
+      let resolveSharedCore: ((value: CoreEventPayload | undefined) => void) | null = null;
+      let coreResponsePromise: Promise<Response | null> | null = null;
+
+      if (cachedCoreEvent === undefined && !existingCoreInFlight) {
         const coreEventUrl = new URL(
           `https://sports.core.api.espn.com/v2/sports/golf/leagues/pga/events/${encodeURIComponent(eventId)}`
         );
-
-        const priorLive = peekMemorySnapshotLiveState(cacheKey);
-        const summaryRevalidate =
-          priorLive === false ? RELAXED_REVALIDATE_SECONDS : LIVE_REVALIDATE_SECONDS;
-
-        const playerSummaryFetchOptions = createUpstreamFetchOptions({
-          isForce,
-          revalidate: summaryRevalidate,
-          tags: ['espn-playersummary'],
-        });
-
         // Core course-hole par metadata stays on the 1-hour cache even during manual force=true refresh
         const coreEventFetchOptions = createUpstreamFetchOptions({
           isForce: false,
           revalidate: CORE_EVENT_REVALIDATE_SECONDS,
           tags: ['espn-core-event'],
+          useNextRevalidate: true,
         });
 
-        // Parallel fetch of player summary and event core course details
-        const [res, eventRes] = await Promise.all([
-          fetch(playerSummaryUrl.toString(), playerSummaryFetchOptions),
-          fetch(coreEventUrl.toString(), coreEventFetchOptions).catch(() => null),
-        ]);
+        const sharedCorePromise = new Promise<CoreEventPayload | undefined>((resolve) => {
+          resolveSharedCore = resolve;
+        }).finally(() => {
+          deleteInFlightCoreEventRequest(eventId);
+        });
+        setInFlightCoreEventRequest(eventId, sharedCorePromise);
+
+        coreResponsePromise = fetch(coreEventUrl.toString(), coreEventFetchOptions).catch(() => null);
+      }
+
+      let resolvedCoreSettled = false;
+      const settleSharedCore = (value: CoreEventPayload | undefined) => {
+        if (!resolvedCoreSettled) {
+          resolvedCoreSettled = true;
+          resolveSharedCore?.(value);
+        }
+      };
+
+      try {
+        const summaryFetchPromise = fetch(playerSummaryUrl.toString(), playerSummaryFetchOptions);
+
+        let res: Response;
+        let eventRes: Response | null = null;
+        let parsedCoreEventData: CoreEventPayload | undefined = cachedCoreEvent;
+
+        if (coreResponsePromise) {
+          [res, eventRes] = await Promise.all([summaryFetchPromise, coreResponsePromise]);
+        } else if (existingCoreInFlight) {
+          [res, parsedCoreEventData] = await Promise.all([summaryFetchPromise, existingCoreInFlight]);
+        } else {
+          res = await summaryFetchPromise;
+        }
 
         if (!res.ok) {
-          const staleSnapshot = getMemorySnapshot<PlayerSummaryPayload>(
-            cacheKey,
-            resolvePlayerSummaryMaxAgeMs
-          );
-          if (staleSnapshot) {
-            return buildStaleFallbackResult(staleSnapshot);
-          }
-
+          settleSharedCore(undefined);
           return {
             ok: false,
             status: res.status,
@@ -251,61 +140,33 @@ export async function GET(req: NextRequest) {
         }
 
         const data = (await res.json()) as PlayerSummaryPayload;
-        let parsedCoreEventData: CoreEventPayload | undefined;
 
-        // Extract course hole pars from core event API if available (guarded against shared/used/non-JSON bodies)
-        if (eventRes && eventRes.ok && eventRes !== res && !eventRes.bodyUsed) {
-          try {
-            const rawCoreText = await eventRes.text();
-            if (rawCoreText && rawCoreText.trim().length > 0) {
-              parsedCoreEventData = JSON.parse(rawCoreText) as CoreEventPayload;
-            }
-          } catch {
-            // Ignore non-JSON or unreadable core event bodies cleanly
-          }
-        }
-
-        if (parsedCoreEventData?.courses && parsedCoreEventData.courses.length > 0) {
-          const targetCourseId = extractSummaryCourseId(data);
-          const course = resolveCourseFromEvent(parsedCoreEventData.courses, targetCourseId);
-          attachCourseToTarget(data, course);
-
-          // Attach per-round course metadata for multi-course rounds when round carries courseId
-          if (Array.isArray(data.rounds)) {
-            data.rounds.forEach((round) => {
-              const roundCourseId = round?.courseId ?? round?.course?.id;
-              if (roundCourseId !== undefined && roundCourseId !== null && String(roundCourseId).trim() !== '') {
-                const matchedRoundCourse = resolveCourseFromEvent(parsedCoreEventData?.courses, roundCourseId);
-                attachCourseToTarget(round, matchedRoundCourse);
+        // Parse core event body after summary res.json() so shared Response mocks are never double-read
+        if (coreResponsePromise) {
+          if (eventRes && eventRes.ok && eventRes !== res && !eventRes.bodyUsed) {
+            try {
+              const rawCoreText = await eventRes.text();
+              if (rawCoreText && rawCoreText.trim().length > 0) {
+                parsedCoreEventData = JSON.parse(rawCoreText) as CoreEventPayload;
+                setCoreEventSnapshot(eventId, parsedCoreEventData);
               }
-            });
+            } catch {
+              // Ignore non-JSON or unreadable core event bodies cleanly
+            }
           }
+          settleSharedCore(parsedCoreEventData);
         }
 
-        const isLive = determinePlayerSummaryLiveState(data, parsedCoreEventData);
-        setMemorySnapshot(cacheKey, data, isLive !== undefined ? { isLive } : undefined);
-
-        const cacheControl = isForce
-          ? NO_STORE_CACHE_CONTROL
-          : isLive === false
-            ? RELAXED_CACHE_CONTROL
-            : LIVE_CACHE_CONTROL;
+        const enriched = enrichPlayerSummaryWithCourseMetadata(data, parsedCoreEventData);
+        const isLive = determinePlayerSummaryLiveState(enriched, parsedCoreEventData);
 
         return {
           ok: true,
-          data,
-          cacheControl,
+          data: enriched,
+          isLive,
         };
-      } catch (error: unknown) {
-        const staleSnapshot = getMemorySnapshot<PlayerSummaryPayload>(
-          cacheKey,
-          resolvePlayerSummaryMaxAgeMs
-        );
-        if (staleSnapshot) {
-          return buildStaleFallbackResult(staleSnapshot);
-        }
-
-        return buildUpstreamErrorResult(error, 'Failed to fetch ESPN Player Summary');
+      } finally {
+        settleSharedCore(undefined);
       }
     },
   });

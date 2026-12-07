@@ -1,8 +1,19 @@
 import { NextResponse } from 'next/server';
-import { ESPNEventStatus } from '@/types/espn';
+import {
+  isEspnStatusActive,
+  extractEspnEventStatus,
+  isEspnEventActive,
+} from '@/lib/espn';
 import {
   SnapshotResult,
+  getMemorySnapshot,
+  getFreshMemorySnapshot,
   getRecentMemorySnapshot,
+  peekMemorySnapshotLiveState,
+  setMemorySnapshot,
+  getInFlightRequest,
+  setInFlightRequest,
+  deleteInFlightRequest,
   getInFlightForceRequest,
   setInFlightForceRequest,
   deleteInFlightForceRequest,
@@ -18,6 +29,8 @@ export const RELAXED_MAX_STALE_MS = 24 * 60 * 60 * 1000;
 
 export const LIVE_REVALIDATE_SECONDS = 15;
 export const RELAXED_REVALIDATE_SECONDS = 300;
+export const LIVE_FRESH_TTL_MS = LIVE_REVALIDATE_SECONDS * 1000;
+export const RELAXED_FRESH_TTL_MS = RELAXED_REVALIDATE_SECONDS * 1000;
 
 export const LIVE_CACHE_CONTROL = 'public, s-maxage=15, stale-while-revalidate=30';
 export const RELAXED_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
@@ -28,11 +41,9 @@ export const ESPN_USER_AGENT_HEADERS: Record<string, string> = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 };
 
-interface StatusCarrierPayload {
-  status?: ESPNEventStatus;
-  events?: Array<{ status?: ESPNEventStatus }>;
-  competitions?: Array<{ status?: ESPNEventStatus }>;
-}
+export const isStatusActive = isEspnStatusActive;
+export const extractEventStatus = extractEspnEventStatus;
+export const isEventActive = isEspnEventActive;
 
 /**
  * Validate ESPN proxy query parameters (`event`, `eventId`, `playerId`, `season`).
@@ -79,83 +90,34 @@ export function validateEspnQueryParams(
 }
 
 /**
- * Determine whether an ESPNEventStatus represents an active in-progress tournament.
- */
-export function isStatusActive(status?: ESPNEventStatus): boolean {
-  if (!status) return false;
-
-  const state = status.type?.state;
-  const name = status.type?.name;
-  if (state === 'in' || name === 'STATUS_IN_PROGRESS' || name === 'STATUS_PLAYOFF') {
-    return true;
-  }
-
-  const detail = (status.type?.detail || status.type?.description || '').toLowerCase();
-  return detail.includes('in progress') || detail.includes('playoff');
-}
-
-/**
- * Extract the primary ESPNEventStatus from a scoreboard, leaderboard, or core event payload.
- */
-export function extractEventStatus(data: unknown): ESPNEventStatus | undefined {
-  if (!data || typeof data !== 'object') return undefined;
-  const payload = data as StatusCarrierPayload;
-
-  if (payload.status) return payload.status;
-  if (Array.isArray(payload.events) && payload.events[0]?.status) {
-    return payload.events[0].status;
-  }
-  if (Array.isArray(payload.competitions) && payload.competitions[0]?.status) {
-    return payload.competitions[0].status;
-  }
-  return undefined;
-}
-
-/**
- * Check if any event in a leaderboard/scoreboard payload is actively in progress.
- */
-export function isEventActive(data: unknown): boolean {
-  if (!data || typeof data !== 'object') return false;
-  const payload = data as StatusCarrierPayload;
-
-  if (isStatusActive(payload.status)) {
-    return true;
-  }
-  if (Array.isArray(payload.events) && payload.events.length > 0) {
-    return payload.events.some((event) => isStatusActive(event?.status));
-  }
-  if (Array.isArray(payload.competitions) && payload.competitions.length > 0) {
-    return payload.competitions.some((comp) => isStatusActive(comp?.status));
-  }
-  return false;
-}
-
-/**
- * Build fetch options enforcing the 8-second upstream timeout and Next.js caching tags.
+ * Build fetch options enforcing the 8-second upstream timeout.
+ * Dynamic endpoints fetch live (`cache: 'no-store'`) on server fresh-TTL expiry so Next.js disk SWR
+ * never serves hours-old stale payloads; static core metadata opts into `useNextRevalidate`.
  */
 export function createUpstreamFetchOptions(options: {
   isForce: boolean;
   revalidate: number;
   tags: string[];
+  useNextRevalidate?: boolean;
 }): RequestInit {
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
 
-  if (options.isForce) {
+  if (options.useNextRevalidate && !options.isForce) {
     return {
-      cache: 'no-store',
+      next: {
+        revalidate: options.revalidate,
+        tags: options.tags,
+      },
       headers: ESPN_USER_AGENT_HEADERS,
       signal,
-    };
+    } as RequestInit;
   }
 
   return {
-    next: {
-      revalidate: options.revalidate,
-      tags: options.tags,
-    },
+    cache: 'no-store',
     headers: ESPN_USER_AGENT_HEADERS,
     signal,
-  } as RequestInit;
+  };
 }
 
 export type ProxyJsonResult<T = unknown> =
@@ -177,6 +139,31 @@ export type ProxyJsonResult<T = unknown> =
       status: number;
       error: string;
     };
+
+export type ProxyUpstreamOutcome<T = unknown> =
+  | {
+      ok: true;
+      data: T;
+      isLive?: boolean;
+      cacheControl?: string;
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+    };
+
+export interface ProxyEspnEndpointOptions<T = unknown> {
+  cacheKey: string;
+  isForce: boolean;
+  freshTtlMs?: number | ((data: T, isLive?: boolean) => number);
+  maxStaleMs: number | ((data: T, isLive?: boolean) => number);
+  fallbackErrorMessage: string;
+  executeFetch: (context: {
+    isForce: boolean;
+    priorLive: boolean | undefined;
+  }) => Promise<ProxyUpstreamOutcome<T>>;
+}
 
 export function buildUpstreamErrorResult(error: unknown, fallbackMessage: string): ProxyJsonResult<never> {
   const isTimeout = error instanceof Error && error.name === 'TimeoutError';
@@ -262,6 +249,100 @@ export async function executeWithForceCooldown<T>(options: {
     deleteInFlightForceRequest(options.cacheKey);
   });
   setInFlightForceRequest(options.cacheKey, promise);
+
+  const result = await promise;
+  return proxyResultToResponse(result, { coalesced: false });
+}
+
+/**
+ * Deep ESPN Proxy Orchestrator enforcing ADR-0005 caching, bounded LRU snapshot fallback,
+ * 8-second upstream timeout, normal-path in-flight coalescing, and 10s force=true cooldown.
+ */
+export async function proxyEspnEndpoint<T>(
+  options: ProxyEspnEndpointOptions<T>
+): Promise<NextResponse> {
+  const { cacheKey, isForce, freshTtlMs, maxStaleMs, fallbackErrorMessage, executeFetch } = options;
+
+  if (!isForce) {
+    const freshSnapshot = getFreshMemorySnapshot<T>(cacheKey);
+    if (freshSnapshot) {
+      const cacheControl =
+        freshSnapshot.cacheControl ??
+        (freshSnapshot.isLive === false ? RELAXED_CACHE_CONTROL : LIVE_CACHE_CONTROL);
+      return NextResponse.json(freshSnapshot.data, {
+        headers: {
+          'Cache-Control': cacheControl,
+        },
+      });
+    }
+  }
+
+  const runUpstream = async (): Promise<ProxyJsonResult<T>> => {
+    try {
+      const priorLive = peekMemorySnapshotLiveState(cacheKey);
+      const outcome = await executeFetch({ isForce, priorLive });
+
+      if (!outcome.ok) {
+        const staleSnapshot = getMemorySnapshot<T>(cacheKey, maxStaleMs);
+        if (staleSnapshot) {
+          return buildStaleFallbackResult(staleSnapshot);
+        }
+        return outcome;
+      }
+
+      const resolvedFreshTtlMs =
+        typeof freshTtlMs === 'function'
+          ? freshTtlMs(outcome.data, outcome.isLive)
+          : typeof freshTtlMs === 'number'
+            ? freshTtlMs
+            : outcome.isLive === false
+              ? RELAXED_FRESH_TTL_MS
+              : LIVE_FRESH_TTL_MS;
+
+      const storedCacheControl =
+        outcome.cacheControl ??
+        (outcome.isLive === false ? RELAXED_CACHE_CONTROL : LIVE_CACHE_CONTROL);
+
+      setMemorySnapshot(cacheKey, outcome.data, {
+        ...(outcome.isLive !== undefined ? { isLive: outcome.isLive } : {}),
+        freshTtlMs: resolvedFreshTtlMs,
+        cacheControl: storedCacheControl,
+      });
+
+      const cacheControl = isForce ? NO_STORE_CACHE_CONTROL : storedCacheControl;
+
+      return {
+        ok: true,
+        data: outcome.data,
+        cacheControl,
+      };
+    } catch (error: unknown) {
+      const staleSnapshot = getMemorySnapshot<T>(cacheKey, maxStaleMs);
+      if (staleSnapshot) {
+        return buildStaleFallbackResult(staleSnapshot);
+      }
+      return buildUpstreamErrorResult(error, fallbackErrorMessage);
+    }
+  };
+
+  if (isForce) {
+    return executeWithForceCooldown({
+      cacheKey,
+      isForce: true,
+      fetchUpstream: runUpstream,
+    });
+  }
+
+  const existing = getInFlightRequest<ProxyJsonResult<T>>(cacheKey);
+  if (existing) {
+    const result = await existing;
+    return proxyResultToResponse(result, { coalesced: false });
+  }
+
+  const promise = runUpstream().finally(() => {
+    deleteInFlightRequest(cacheKey);
+  });
+  setInFlightRequest(cacheKey, promise);
 
   const result = await promise;
   return proxyResultToResponse(result, { coalesced: false });

@@ -58,6 +58,7 @@ describe('LiveActivityFeed Component', () => {
   it('renders empty state when no events are found', () => {
     render(<LiveActivityFeed participants={[]} competitors={[]} />);
     expect(screen.getByText('No Activity Events')).toBeDefined();
+    expect(screen.getByText(/No participants configured for this tournament/i)).toBeDefined();
   });
 
   it('allows filtering events by category button click', () => {

@@ -16,52 +16,67 @@ describe('/api/espn/scoreboard Route Handler', () => {
     clearMemorySnapshots();
   });
 
-  it('fetches scoreboard and returns cache-control headers with tags and revalidate', async () => {
-    const mockScoreboardData = {
-      events: [
-        {
-          id: '401580384',
-          name: 'Masters Tournament',
-          status: { type: { state: 'in', name: 'STATUS_IN_PROGRESS' } },
-          competitions: [{ competitors: [] }],
-        },
-      ],
-      leagues: [
-        {
-          events: [
+  it('uses no-store upstream fetch with 60s in-memory fresh TTL and cache-control headers', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-10T12:00:00Z'));
+
+    try {
+      let fetchNum = 0;
+      const fetchSpy = vi.fn().mockImplementation(() => {
+        fetchNum += 1;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              events: [
+                {
+                  id: '401580384',
+                  name: `Masters Tournament #${fetchNum}`,
+                  status: { type: { state: 'in', name: 'STATUS_IN_PROGRESS' } },
+                  competitions: [{ competitors: [] }],
+                },
+              ],
+            }),
             {
-              id: '401580384',
-              name: 'Masters Tournament',
-            },
-          ],
-        },
-      ],
-    };
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          )
+        );
+      });
+      global.fetch = fetchSpy;
 
-    const fetchSpy = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(mockScoreboardData), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    global.fetch = fetchSpy;
+      const req = new NextRequest('http://localhost:3000/api/espn/scoreboard');
+      const res = await GET(req);
 
-    const req = new NextRequest('http://localhost:3000/api/espn/scoreboard');
-    const res = await GET(req);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard',
+        expect.objectContaining({
+          cache: 'no-store',
+        })
+      );
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      'https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard',
-      expect.objectContaining({
-        next: { revalidate: 60, tags: ['espn-scoreboard'] },
-      })
-    );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('public, s-maxage=60, stale-while-revalidate=120');
+      const json = await res.json();
+      expect(json.events).toBeDefined();
+      expect(json.events.length).toBe(1);
+      expect(json.events[0].id).toBe('401580384');
+      expect(json.events[0].name).toBe('Masters Tournament #1');
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('public, s-maxage=60, stale-while-revalidate=120');
-    const json = await res.json();
-    expect(json.events).toBeDefined();
-    expect(json.events.length).toBe(1);
-    expect(json.events[0].id).toBe('401580384');
+      // Within 60s fresh TTL -> reuses memory cache
+      vi.advanceTimersByTime(30_000);
+      const cachedRes = await GET(new NextRequest('http://localhost:3000/api/espn/scoreboard'));
+      expect((await cachedRes.json()).events[0].name).toBe('Masters Tournament #1');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Past 60s fresh TTL -> fetches live upstream immediately
+      vi.advanceTimersByTime(31_000);
+      const freshRes = await GET(new NextRequest('http://localhost:3000/api/espn/scoreboard'));
+      expect((await freshRes.json()).events[0].name).toBe('Masters Tournament #2');
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('handles force=true query param to bypass cache', async () => {

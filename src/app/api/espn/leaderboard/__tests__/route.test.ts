@@ -16,47 +16,75 @@ describe('/api/espn/leaderboard Route Handler', () => {
     clearMemorySnapshots();
   });
 
-  it('sets revalidate: 15 and s-maxage=15, stale-while-revalidate=30 for active tournament events', async () => {
-    const mockData = {
-      id: '401580384',
-      name: 'Masters Tournament',
-      events: [
-        {
-          id: '401580384',
-          status: {
-            type: {
-              state: 'in',
-              name: 'STATUS_IN_PROGRESS',
-              detail: 'Round 2 - In Progress',
-            },
-          },
-          competitions: [{ competitors: [] }],
-        },
-      ],
-    };
+  it('uses no-store upstream fetch with 15s in-memory fresh TTL and s-maxage=15 for active tournament events', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-10T12:00:00Z'));
 
-    const fetchSpy = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify(mockData), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    global.fetch = fetchSpy;
+    try {
+      let fetchNum = 0;
+      const fetchSpy = vi.fn().mockImplementation(() => {
+        fetchNum += 1;
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: '401580384',
+              name: 'Masters Tournament',
+              fetchNum,
+              events: [
+                {
+                  id: '401580384',
+                  status: {
+                    type: {
+                      state: 'in',
+                      name: 'STATUS_IN_PROGRESS',
+                      detail: 'Round 2 - In Progress',
+                    },
+                  },
+                  competitions: [{ competitors: [] }],
+                },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          )
+        );
+      });
+      global.fetch = fetchSpy;
 
-    const req = new NextRequest('http://localhost:3000/api/espn/leaderboard?event=401580384');
-    const res = await GET(req);
+      const req = new NextRequest('http://localhost:3000/api/espn/leaderboard?event=401580384');
+      const res = await GET(req);
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      'https://site.web.api.espn.com/apis/site/v2/sports/golf/leaderboard?event=401580384',
-      expect.objectContaining({
-        next: { revalidate: 15, tags: ['espn-leaderboard'] },
-      })
-    );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://site.web.api.espn.com/apis/site/v2/sports/golf/leaderboard?event=401580384',
+        expect.objectContaining({
+          cache: 'no-store',
+        })
+      );
 
-    expect(res.status).toBe(200);
-    expect(res.headers.get('Cache-Control')).toBe('public, s-maxage=15, stale-while-revalidate=30');
-    const json = await res.json();
-    expect(json.id).toBe('401580384');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('public, s-maxage=15, stale-while-revalidate=30');
+      const json = await res.json();
+      expect(json.id).toBe('401580384');
+      expect(json.fetchNum).toBe(1);
+
+      // Within 15s fresh TTL -> reuses memory snapshot (0 upstream calls)
+      vi.advanceTimersByTime(10_000);
+      const cachedRes = await GET(new NextRequest('http://localhost:3000/api/espn/leaderboard?event=401580384'));
+      expect(cachedRes.status).toBe(200);
+      expect((await cachedRes.json()).fetchNum).toBe(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // Past 15s fresh TTL -> fetches live upstream immediately
+      vi.advanceTimersByTime(6_000);
+      const freshRes = await GET(new NextRequest('http://localhost:3000/api/espn/leaderboard?event=401580384'));
+      expect(freshRes.status).toBe(200);
+      expect((await freshRes.json()).fetchNum).toBe(2);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sets relaxed 300s cache window for scheduled or completed tournaments', async () => {
